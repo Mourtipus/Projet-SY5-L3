@@ -2,6 +2,8 @@
 #include <stdint.h>
 #include <endian.h>
 #include <stdio.h> 
+#include <stdlib.h>
+#include "task.h"
 
 int read_uint16_be(int fd, uint16_t *value) {
     uint16_t tmp;
@@ -34,4 +36,15 @@ int read_uint64_be(int fd, uint64_t *value) {
     }
     *value = be64toh(tmp);
     return 0;
+}
+
+int read_string(int fd, string *out_string) {
+    if (read_uint32_be(fd, &out_string->LENGTH) == -1) {
+    	return -1;
+    }
+    if (out_string->LENGTH == 0) {
+        out_string->DATA = NULL;
+        return 0;
+    }
+    //pas encore fini, je vais dormir
 }
