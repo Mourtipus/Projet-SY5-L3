@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include "task.h"
 
-int read_uint8_be(int fd, uint16_t *value) {
-    uint16_t tmp;
+int read_uint8_be(int fd, uint8_t *value) {
+    uint8_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
     if (res != sizeof(tmp)) {
         perror("read_uint8_be");
