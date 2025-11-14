@@ -46,5 +46,16 @@ int read_string(int fd, string *out_string) {
         out_string->DATA = NULL;
         return 0;
     }
-    //pas encore fini, je vais dormir
+
+    out_string->DATA = (uint8_t*)malloc(out_string->LENGTH + 1);
+    if (!str_out->DATA) return -1;
+
+    if (read(fd, out_string->DATA, out_string->LENGTH) != out_string->LENGTH) {
+        free(out_string->DATA);
+        out_string->DATA = NULL;
+        return -1;
+    }
+
+    out_string->DATA[out_string->LENGTH+1]='\0';
+    return 0;
 }
