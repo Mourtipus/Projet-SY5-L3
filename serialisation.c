@@ -5,6 +5,17 @@
 #include <stdlib.h>
 #include "task.h"
 
+int read_uint8_be(int fd, uint16_t *value) {
+    uint16_t tmp;
+    ssize_t res = read(fd, &tmp, sizeof(tmp));
+    if (res != sizeof(tmp)) {
+        perror("read_uint8_be");
+        return -1;
+    }
+    *value = tmp;
+    return 0;
+}
+
 int read_uint16_be(int fd, uint16_t *value) {
     uint16_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
@@ -58,4 +69,17 @@ int read_string(int fd, string *out_string) {
 
     out_string->DATA[out_string->LENGTH+1]='\0';
     return 0;
+}
+
+
+int read_timing(int fd, timing *out_timing){
+    if(read_uint64_be(fd,&out_timing->MINUTES)==-1){
+        return -1;
+    }
+    if (read_uint32_be(fd,&out_timing->HOURS)==-1){
+        return -1;
+    }
+    if (read_uint8_be(fd,&out_timing->DAYSOFWEEK)==-1){
+        return -1;
+    }
 }
