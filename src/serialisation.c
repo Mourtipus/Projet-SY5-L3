@@ -59,7 +59,7 @@ int read_string(int fd, string *out_string) {
     }
 
     out_string->DATA = (uint8_t*)malloc(out_string->LENGTH + 1);
-    if (!str_out->DATA) return -1;
+    if (!out_string->DATA) return -1;
 
     if (read(fd, out_string->DATA, out_string->LENGTH) != out_string->LENGTH) {
         free(out_string->DATA);
@@ -67,7 +67,7 @@ int read_string(int fd, string *out_string) {
         return -1;
     }
 
-    out_string->DATA[out_string->LENGTH+1]='\0';
+    out_string->DATA[out_string->LENGTH]='\0';
     return 0;
 }
 
@@ -83,3 +83,26 @@ int read_timing(int fd, timing *out_timing){
         return -1;
     }
 }
+
+int read_arguments(int fd, arguments *out_arguments) {
+    if (read_uint32_be(fd, &out_arguments->ARGC) == -1) {
+        return -1;
+    }
+
+    out_arguments->ARGV = (string*)malloc(out_arguments->ARGC * sizeof(string));
+    if (!out_arguments->ARGV) return -1;
+
+    for (uint32_t i = 0; i < out_arguments->ARGC; i++) {
+        if (read_string(fd, &out_arguments->ARGV[i]) == -1) {
+            for (uint32_t j = 0; j < i; j++) {
+                free(out_arguments->ARGV[j].DATA);
+            }
+            free(out_arguments->ARGV);
+            out_arguments->ARGV = NULL;
+            out_arguments->ARGC = 0;
+            return -1;
+        }
+    }
+    return 0;
+}
+
