@@ -9,7 +9,7 @@ TARGETS = erraid tadmor
 
 # Fichiers source
 ERRAID_SRCS = $(SRCDIR)/erraid.c \
-              $(SRCDIR)/task_parser.c \
+              $(SRCDIR)/analyzer.c \
               $(SRCDIR)/serialisation.c \
               $(SRCDIR)/scheduler.c \
               $(SRCDIR)/executor.c
