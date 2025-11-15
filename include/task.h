@@ -49,6 +49,8 @@ typedef struct {
     uint32_t nbruns;      
     string *l_stdout; /*dernière sortie standard lue*/
     string *l_stderr; /*dernière sortie erreur lue*/
+    char task_dir[1024];  /*chemin du dossier de la tache*/
+    time_t last_run_minute; /*eviter les double execution*/
 
 } task_t;
 

@@ -193,6 +193,8 @@ int load_all_tasks(erraid_daemon_t *daemon)
         memset(t, 0, sizeof(task_t));
 
         t->task_id = strtoull(ent->d_name, NULL, 10);
+        snprintf(t->task_dir, sizeof(t->task_dir),"%s/%s", tasksdir, ent->d_name);
+        t->last_run_minute = -1;
 
         char taskpath[1024];
         sprintf(taskpath, "%s/%s", tasksdir, ent->d_name);

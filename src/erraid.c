@@ -9,14 +9,21 @@
 void run_d(erraid_daemon_t *daemon) {
     daemon->is_running = 1;
     while (daemon->is_running) {
+        time_t now = time(NULL);
+        time_t current_minute = now / 60;
         for (uint32_t i = 0; i < daemon->nbtasks; i++) {
             task_t *current_task = daemon->tasks[i];
-            if (correct_time(&current_task->task_timing)) {
-                //on mettra ici les trucs pour lancer ce qu'on veut faire
-
+            if (current_task->last_run_minute == current_minute){ // on evite d'avoir deux tache a la meme minute
+                continue;
+            }
+            if (current_task->task_command.TYPE == 0x5349) {
+                if (correct_time(&current_task->task_timing)) {
+                    int code = execute_simple_task(current_task,&current_task->task_command.content.ARGS);                    
+                    current_task->last_run_minute = current_minute;
+                }
             }
         }
-        sleep(60);
+        sleep(60 - (time(NULL) % 60));
         
     }
 }

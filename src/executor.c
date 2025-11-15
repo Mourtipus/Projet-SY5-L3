@@ -23,3 +23,60 @@ static char **args_to_argv(arguments *args) {
     tmp[args->ARGC] = NULL;
     return tmp;
 }
+
+
+int execute_simple_task(task_t *task, arguments *args) {
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        perror("fork");
+        return -1;
+    }
+
+    if (pid == 0) {
+        char stdout_path[1024];
+        char stderr_path[1024];
+
+        snprintf(stdout_path, sizeof(stdout_path), "%s/stdout", task->task_dir);
+        snprintf(stderr_path, sizeof(stderr_path), "%s/stderr", task->task_dir);
+
+        /*stdout*/
+        int fd_out = open(stdout_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd_out < 0) {
+            perror("open stdout");
+            _exit(1);
+        }
+        dup2(fd_out, STDOUT_FILENO);
+        close(fd_out);
+
+        /*stderr */
+        int fd_err = open(stderr_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd_err < 0) {
+            perror("open stderr");
+            _exit(2);
+        }
+        dup2(fd_err, STDERR_FILENO);
+        close(fd_err);
+
+        char **argv = args_to_argv(args);
+        if (argv==NULL) {
+            fprintf(stderr, "pas d'arguments\n");
+            _exit(3);
+        }
+
+        execvp(argv[0], argv);
+        perror("execvp");
+        _exit(2);
+    }
+
+    int status;
+    if (waitpid(pid, &status, 0) < 0) {
+        perror("waitpid");
+        return -1;
+    }
+
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+
+    return -1; 
+}
