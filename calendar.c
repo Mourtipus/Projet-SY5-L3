@@ -23,8 +23,8 @@ int correct_time(timing *task_timing) {
     uint32_t hr_decal = (1U << current_hour);
     int hr_ok = (task_timing->HOURS & hr_decal) != 0;
 
-    uint8_t d_decal = (1 << current_wday);
-    int d_ok = (task_timing->DAYSOFWEEK & d_decal) != 0;
+    uint8_t d_decal = (1 << current_wday); 
+    int d_ok = (task_timing->DAYSOFWEEK & d_decal) != 0; 
     //tous les << c'est pour décaler les bits pour tester juste après
  
     return (min_ok && hr_ok && d_ok);
