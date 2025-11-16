@@ -6,6 +6,8 @@
 #include <sys/wait.h>
 #include <string.h>
 #include <errno.h>
+#include <endian.h>
+#include <time.h>
 
 // convertisseur pour execvp (execvp(const char *file, char *const argv[])) (string en char)
 static char **args_to_argv(arguments *args)
@@ -84,28 +86,59 @@ int execute_simple_task(task_t *task, arguments *args)
         return -1;
     }
 
-    int exit_code;
     if (WIFEXITED(status))
-        exit_code = WEXITSTATUS(status);
+        return WEXITSTATUS(status);
     else
-        exit_code = 255;
+        return 0xFFFF;
+}
 
+int execute_task(task_t *task)
+{
+    int last_exit = 0;
+    uint16_t type = task->task_command.TYPE;
+
+    if (type == 0x5349) // SI
+    {
+        last_exit = execute_simple_task(task, &task->task_command.content.ARGS); // si c'est une tache simple on appelle la fonction execute simple qui execute des tache simple
+    }
+    else if (type == 0x5351) // si c'est une séquence de tache
+    {
+        complex_command *seq = &task->task_command.content.CMD;
+
+        for (uint32_t i = 0; i < seq->NBCMDS; i++) // on cree une sous tache pour chaque commande dans la séquence ce qui va permettre de les utiliser comme des taches (va permettre de gerer le cas ou une séquence contient une séquence)
+        {
+            task_t temp = *task;             // on copie la tache parent qui contient toute les infos
+            temp.task_command = seq->CMD[i]; // puis on remplace la commande de la tache parent par la i-eme tache de la séquence
+            last_exit = execute_task(&temp); // et on l'execute en appelant recursivement la fonction, on va donc executer chaque tache de la séquence et on enregistre le dernier code de retour
+        }
+    }
+    else
+    {
+        fprintf(stderr, "Type de commande inconnu\n");
+        return -1;
+    }
+
+    if (last_exit == -1)
+    {
+        fprintf(stderr, "Erreur du démon pendant l'exécution de la tâche\n");
+        return -1;
+    }
+
+    // on ecrit ensuit le dernier code de retour dans times-exitcodes ainsi que l'heure a laquelle la tache a finit de s'executer
     char log_path[1024];
     snprintf(log_path, sizeof(log_path), "%s/times-exitcodes", task->task_dir); // on construit le chemin pour stocker le resultat de l'execution dans times-exitcodes
 
-    int fd_log = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-    if (fd_log >= 0)
+    int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0)
     {
-
-        time_t horaire = time(NULL); // on recupere l'heure a laquel la tache s'est finie
-
+        time_t horaire = time(NULL);            // on recupere l'heure a laquel la tache s'est finie
         uint64_t horaire_be = htobe64(horaire); // on converti en big endian
-        uint16_t code_be = htobe16(exit_code);  // on converti en big endian
+        uint16_t code_be = htobe16(last_exit);
 
-        write(fd_log, &horaire_be, sizeof(horaire_be));
-        write(fd_log, &code_be, sizeof(code_be)); // puis on ecrit l'heure et le code de sortie dans le fichier
-        close(fd_log);                            // fermeture du fichier
+        write(fd, &horaire_be, sizeof(horaire_be));
+        write(fd, &code_be, sizeof(code_be)); // puis on ecrit l'heure et le code de retour dans le fichier times-exitcodes
+        close(fd);
     }
 
-    return exit_code;
+    return last_exit;
 }

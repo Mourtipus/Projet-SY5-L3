@@ -11,7 +11,7 @@ TARGETS = erraid tadmor
 ERRAID_SRCS = $(SRCDIR)/erraid.c \
               $(SRCDIR)/analyzer.c \
               $(SRCDIR)/serialisation.c \
-              $(SRCDIR)/scheduler.c \
+              $(SRCDIR)/calendar.c \
               $(SRCDIR)/executor.c
 
 TADMOR_SRCS = $(SRCDIR)/tadmor.c
