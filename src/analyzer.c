@@ -196,6 +196,13 @@ int load_all_tasks(erraid_daemon_t *daemon)
         char taskpath[1024];
         sprintf(taskpath, "%s/%s", tasksdir, ent->d_name);
 
+        // --- CORRECTION ---
+        // On copie la chaîne DANS le tableau t->task_dir
+        // On n'alloue pas un nouveau pointeur.
+        strncpy(t->task_dir, taskpath, sizeof(t->task_dir) - 1);
+        t->task_dir[sizeof(t->task_dir) - 1] = '\0'; // Sécurité
+        // --- FIN CORRECTION ---
+
         /* timing */
         char tp[1024];
         sprintf(tp, "%s/timing", taskpath);
@@ -204,6 +211,7 @@ int load_all_tasks(erraid_daemon_t *daemon)
         if (fd < 0)
         {
             perror("open timing");
+            // free(t->task_dir); // <-- SUPPRIMER (ce n'est pas un pointeur)
             free(t);
             daemon->nbtasks--;
             continue;
@@ -211,8 +219,8 @@ int load_all_tasks(erraid_daemon_t *daemon)
 
         if (read_timing(fd, &t->task_timing) != 0)
         {
-
             close(fd);
+            // free(t->task_dir); // <-- SUPPRIMER
             free(t);
             daemon->nbtasks--;
             continue;
@@ -225,7 +233,7 @@ int load_all_tasks(erraid_daemon_t *daemon)
 
         if (parse_command_directory(cmdp, &t->task_command) != 0)
         {
-
+            // free(t->task_dir); // <-- SUPPRIMER
             free(t);
             daemon->nbtasks--;
             continue;

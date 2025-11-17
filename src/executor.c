@@ -48,7 +48,7 @@ int execute_simple_task(task_t *task, arguments *args)
         snprintf(stderr_path, sizeof(stderr_path), "%s/stderr", task->task_dir);
 
         /*stdout*/
-        int fd_out = open(stdout_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        int fd_out = open(stdout_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
         if (fd_out < 0)
         {
             perror("open stdout");
@@ -58,7 +58,7 @@ int execute_simple_task(task_t *task, arguments *args)
         close(fd_out);
 
         /*stderr */
-        int fd_err = open(stderr_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        int fd_err = open(stderr_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
         if (fd_err < 0)
         {
             perror("open stderr");
