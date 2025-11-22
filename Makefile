@@ -1,41 +1,24 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -Iinclude -g
 
-SRCDIR = src
-OBJDIR = obj
+SRCS_ERR = src/erraid.c src/analyzer.c src/serialisation.c src/calendar.c src/executor.c
+SRCS_TAD = src/tadmor.c
 
-# Programmes à construire
-TARGETS = erraid tadmor
+OBJS_ERR = $(SRCS_ERR:.c=.o)
+OBJS_TAD = $(SRCS_TAD:.c=.o)
 
-# Fichiers source
-ERRAID_SRCS = $(SRCDIR)/erraid.c \
-              $(SRCDIR)/analyzer.c \
-              $(SRCDIR)/serialisation.c \
-              $(SRCDIR)/calendar.c \
-              $(SRCDIR)/executor.c
+all: erraid tadmor
 
-TADMOR_SRCS = $(SRCDIR)/tadmor.c
+erraid: $(OBJS_ERR)
+	$(CC) $(CFLAGS) $^ -o erraid
 
-ERRAID_OBJS = $(ERRAID_SRCS:$(SRCDIR)/%.c=$(OBJDIR)/%.o)
-TADMOR_OBJS = $(TADMOR_SRCS:$(SRCDIR)/%.c=$(OBJDIR)/%.o)
-
-all: $(TARGETS)
-
-erraid: $(ERRAID_OBJS)
-	$(CC) $(CFLAGS) $^ -o $@
-
-tadmor: $(TADMOR_OBJS)
-	$(CC) $(CFLAGS) $^ -o $@
-
-
-$(OBJDIR)/%.o: $(SRCDIR)/%.c
-	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) -c $< -o $@
+tadmor: $(OBJS_TAD)
+	$(CC) $(CFLAGS) $^ -o tadmor
 
 clean:
-	rm -rf $(OBJDIR)
+	rm -f src/*.o
 
 distclean: clean
-	rm -f $(TARGETS)
+	rm -f erraid tadmor
 
 .PHONY: all clean distclean
