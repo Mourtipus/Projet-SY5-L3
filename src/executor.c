@@ -39,7 +39,7 @@ static char **args_to_argv(arguments *args)
  */
 static void Viderlogs(task_t *task)
 {
-    char path[1024];
+    char path[2048];
 
     // Vider stdout
     snprintf(path, sizeof(path), "%s/stdout", task->task_dir);
@@ -68,8 +68,8 @@ int execute_simple_task(task_t *task, arguments *args)
 
     if (pid == 0)
     { // Processus Enfant
-        char stdout_path[1024];
-        char stderr_path[1024];
+        char stdout_path[2048];
+        char stderr_path[2048];
 
         snprintf(stdout_path, sizeof(stdout_path), "%s/stdout", task->task_dir);
         snprintf(stderr_path, sizeof(stderr_path), "%s/stderr", task->task_dir);
@@ -175,7 +175,7 @@ int execute_task(task_t *task, int is_root)
     //. Si c'est la tâche racine, on ecrit ensuit le dernier code de retour dans times-exitcodes ainsi que l'heure a laquelle la tache a finit de s'executer
     if (is_root)
     {
-        char log_path[1024];
+        char log_path[2048];
         snprintf(log_path, sizeof(log_path), "%s/times-exitcodes", task->task_dir);
 
         int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
