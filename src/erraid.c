@@ -1,137 +1,105 @@
 #include "erraid.h"
 #include "calendar.h"
+#include "analyzer.h"
+#include "executor.h"
+
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <time.h>
-#include <string.h> // Ajout pour strcmp et getenv
-#include "executor.h"
-#include "analyzer.h" // Ajout pour load_all_tasks
+#include <sys/wait.h>
 
-void run_d(erraid_daemon_t *daemon)
+static void run_daemon(erraid_daemon_t *daemon)
 {
     daemon->is_running = 1;
+    time_t now = time(NULL);
+    time_t current_minute = now / 60;
+
+    for (uint32_t i = 0; i < daemon->nbtasks; i++)
+    {
+        daemon->tasks[i]->last_run_minute = current_minute;
+    }
+
     while (daemon->is_running)
     {
-        time_t now = time(NULL);
-        time_t current_minute = now / 60;
-
-        printf("[Daemon] Vérification des tâches à exécuter pour la minute %ld\n", current_minute);
+        now = time(NULL);
+        current_minute = now / 60;
 
         for (uint32_t i = 0; i < daemon->nbtasks; i++)
         {
-            task_t *current_task = daemon->tasks[i];
+            task_t *t = daemon->tasks[i];
 
-            // on evite d'avoir deux executions a la meme minute
-            if (current_task->last_run_minute == current_minute)
-            {
+            if (t->last_run_minute == current_minute)
                 continue;
-            }
 
-            // Vérifier si c'est le bon moment
-            if (correct_time(&current_task->task_timing))
+            if (correct_time(&t->task_timing))
             {
-                printf("[Daemon] Exécution de la tâche %llu\n", current_task->task_id);
 
-                // execute_task gère récursivement les tâches simples (SI) et les séquences (SQ)
-                execute_task(current_task);
+                pid_t pid = fork();
+                if (pid == -1)
+                {
+                    perror("fork (scheduler)");
+                }
+                else if (pid == 0)
+                {
+                    execute_task(t, 1);
+                    _exit(0);
+                }
 
-                current_task->last_run_minute = current_minute;
+                t->last_run_minute = current_minute;
             }
         }
 
-        // Attendre le début de la prochaine minute
+        while (waitpid(-1, NULL, WNOHANG) > 0)
+            ;
+
         sleep(60 - (time(NULL) % 60));
     }
 }
 
 int main(int argc, char *argv[])
 {
+
     erraid_daemon_t *daemon = calloc(1, sizeof(erraid_daemon_t));
-    if (daemon == NULL)
+    if (!daemon)
     {
         perror("calloc daemon");
         return 1;
     }
 
-    // --- Gestion des arguments ---
-    char *default_path = NULL;
-    int opt;
+    // chemin racine (-r)
+    // par défaut : /tmp/$USER/erraid
+    snprintf(daemon->dir_path, sizeof(daemon->dir_path), "/tmp/%s/erraid", getenv("USER"));
 
-    // Définir le chemin par défaut /tmp/$USER/erraid
-    char *user = getenv("USER");
-    if (user == NULL)
+    int opt;
+    while ((opt = getopt(argc, argv, "r:")) != -1)
     {
-        fprintf(stderr, "Impossible de trouver la variable d'environnement $USER. Utilisation de /tmp/erraid par défaut.\n");
-        default_path = strdup("/tmp/erraid");
-    }
-    else
-    {
-        // Allouer assez d'espace pour "/tmp/" + USER + "/erraid" + '\0'
-        default_path = malloc(strlen("/tmp/") + strlen(user) + strlen("/erraid") + 1);
-        if (default_path)
+        if (opt == 'r')
         {
-            sprintf(default_path, "/tmp/%s/erraid", user);
+            // On copie dans le tableau char[1024]
+            strncpy(daemon->dir_path, optarg, sizeof(daemon->dir_path) - 1);
+            daemon->dir_path[sizeof(daemon->dir_path) - 1] = '\0';
         }
         else
         {
-            perror("malloc default_path");
+            fprintf(stderr, "Usage: %s [-r RUN_DIRECTORY]\n", argv[0]);
             free(daemon);
             return 1;
         }
     }
 
-    daemon->dir_path = default_path; // Valeur par défaut
-
-    while ((opt = getopt(argc, argv, "r:")) != -1)
-    {
-        switch (opt)
-        {
-        case 'r':
-            if (daemon->dir_path != default_path)
-            {
-                // Si -r est spécifié plusieurs fois, on libère le précédent
-                free(daemon->dir_path);
-            }
-            daemon->dir_path = strdup(optarg);
-            if (daemon->dir_path == NULL)
-            {
-                perror("strdup optarg");
-                free(default_path);
-                free(daemon);
-                return 1;
-            }
-            break;
-        default:
-            fprintf(stderr, "Usage: %s [-r RUN_DIRECTORY]\n", argv[0]);
-            free(default_path);
-            free(daemon);
-            exit(EXIT_FAILURE);
-        }
-    }
-
-    // Si -r a été utilisé, daemon->dir_path pointe sur une chaîne allouée par strdup.
-    // Si -r n'a pas été utilisé, il pointe sur default_path, qui doit aussi être libéré.
-
-    printf("[Daemon] Démarrage avec le répertoire : %s\n", daemon->dir_path);
-
-    // --- Chargement des tâches ---
+    // On charge chaque tache avant de lancer le demon
     if (load_all_tasks(daemon) != 0)
     {
-        fprintf(stderr, "Erreur lors du chargement des tâches.\n");
-        free(daemon->dir_path);
+        fprintf(stderr, "[erraid] Erreur critique lors du chargement.\n");
         free(daemon);
         return 1;
     }
 
-    // --- Lancement de la boucle principale ---
-    run_d(daemon);
+    // Puis on lance le démon
+    run_daemon(daemon);
 
-    // --- Nettoyage (si run_d se termine un jour) ---
-    // (Ici, il faudrait aussi libérer toutes les tâches chargées)
-    printf("[Daemon] Arrêt.\n");
-    free(daemon->dir_path);
     free(daemon);
-
     return 0;
 }

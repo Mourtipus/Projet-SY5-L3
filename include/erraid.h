@@ -1,18 +1,31 @@
 #ifndef ERRAID_H
 #define ERRAID_H
 
-#include "task.h"
+#include "task.h" // Nécessaire pour le type task_t
 
 typedef struct
 {
-	int is_running; /*c'est demandé qu'il tourne jusqu'à qu'on ait une demande explicite du contraire*/
+	/* État du démon */
+	int is_running;
+
+	/* Liste des tâches chargées en mémoire */
 	uint32_t nbtasks;
-	task_t **tasks;				/*les 2 vont ensembles, on nous demande de maintenir des struct contenant toutes les infos nécessaires, donc un tableau de task_t*/
-	uint64_t next_task_id;		/*à chaque fois qu'on fait une nouvelle task, on lui donne à ce champ l'id puis on l'incrémente, c'est genre un compteur*/
-	char *dir_path;				/*le chemin de la racine de l'arborescence quand on fait l'option -r */
-	char *pipes_dir_path;		/*pour l'option -p*/
-	int erraid_request_pipe_fd; /*les 2 descripteurs des pipes de communication*/
+	task_t **tasks;
+
+	/* Identifiant pour la prochaine création de tâche (Jalon 2) */
+	uint64_t next_task_id;
+
+	/* * Chemin racine de l'arborescence.
+	 * CRITIQUE : Doit être un tableau statique pour permettre
+	 * l'utilisation de snprintf/strncpy sans malloc manuel dans le main.
+	 */
+	char dir_path[1024];
+
+	/* Chemins et descripteurs pour les pipes (Jalon 2) */
+	char *pipes_dir_path;
+	int erraid_request_pipe_fd;
 	int erraid_reply_pipe_fd;
+
 } erraid_daemon_t;
 
 #endif

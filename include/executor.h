@@ -6,6 +6,6 @@
 
 int execute_simple_task(task_t *task, arguments *args);
 
-int execute_task(task_t *task);
+int execute_task(task_t *task, int is_root);
 
 #endif
