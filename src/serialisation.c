@@ -17,6 +17,7 @@ int read_uint8_be(int fd, uint8_t *value){
     return 0;
 }
 
+
 int read_uint16_be(int fd, uint16_t *value){ // lit entier 16 entier Big Endian
     uint16_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
@@ -27,6 +28,7 @@ int read_uint16_be(int fd, uint16_t *value){ // lit entier 16 entier Big Endian
     *value = be16toh(tmp);
     return 0;
 }
+
 
 int read_uint32_be(int fd, uint32_t *value){ // lit entier 32 entier Big Endian
     uint32_t tmp;
@@ -40,6 +42,7 @@ int read_uint32_be(int fd, uint32_t *value){ // lit entier 32 entier Big Endian
     return 0;
 }
 
+
 int read_uint64_be(int fd, uint64_t *value){ // lit entier 64 entier Big Endian
     uint64_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
@@ -50,6 +53,7 @@ int read_uint64_be(int fd, uint64_t *value){ // lit entier 64 entier Big Endian
     *value = be64toh(tmp);
     return 0;
 }
+
 
 int read_string(int fd, string *out_string){ // lit un string
     if (read_uint32_be(fd, &out_string->LENGTH) == -1){ //lit en 32 bit BE
@@ -73,6 +77,7 @@ int read_string(int fd, string *out_string){ // lit un string
     return 0;
 }
 
+
 int read_timing(int fd, timing *out_timing){ // Lit structure timing 
     if (read_uint64_be(fd, &out_timing->MINUTES) == -1){ //minute 64 bit
         return -1;
@@ -85,6 +90,7 @@ int read_timing(int fd, timing *out_timing){ // Lit structure timing
     }
     return 0;
 }
+
 
 int read_arguments(int fd, arguments *out_arguments){  //Lit une structure arguments 
     if (read_uint32_be(fd, &out_arguments->ARGC) == -1){
