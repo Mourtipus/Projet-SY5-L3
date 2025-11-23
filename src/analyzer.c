@@ -151,9 +151,13 @@ int parse_command_directory(const char *cmdpath, command *cmd)
  */
 int load_all_tasks(erraid_daemon_t *daemon)
 {
+    int n;
     char tasksdir[1024];
-    sprintf(tasksdir, "%s/tasks", daemon->dir_path);
-
+    n =snprintf(tasksdir,sizeof(tasksdir), "%s/tasks", daemon->dir_path);
+    if (n < 0 || (size_t)n >= sizeof(tasksdir)) {
+     fprintf(stderr, "Chemin tasks trop long\n");
+        return -1;
+    }
     DIR *d = opendir(tasksdir);
     if (!d)
     {
@@ -194,7 +198,11 @@ int load_all_tasks(erraid_daemon_t *daemon)
         t->task_id = strtoull(ent->d_name, NULL, 10);
 
         char taskpath[1024];
-        sprintf(taskpath, "%s/%s", tasksdir, ent->d_name);
+        n = snprintf(taskpath,sizeof(taskpath), "%s/%s", tasksdir, ent->d_name);
+        if (n < 0 || (size_t)n >= sizeof(taskpath)) {
+             fprintf(stderr, "Chemin tasks trop long\n");
+        return -1;
+        }
 
         // --- CORRECTION ---
         // On copie la chaîne DANS le tableau t->task_dir
@@ -205,7 +213,11 @@ int load_all_tasks(erraid_daemon_t *daemon)
 
         /* timing */
         char tp[1024];
-        sprintf(tp, "%s/timing", taskpath);
+        n = snprintf(tp,sizeof(tp), "%s/timing", taskpath);
+        if (n < 0 || (size_t)n >= sizeof(tp)) {
+            fprintf(stderr, "Chemin tasks trop long\n");
+            return -1;
+        }
 
         int fd = open(tp, O_RDONLY);
         if (fd < 0)
@@ -229,7 +241,11 @@ int load_all_tasks(erraid_daemon_t *daemon)
 
         /* commande */
         char cmdp[1024];
-        sprintf(cmdp, "%s/cmd", taskpath);
+        n = snprintf(cmdp,sizeof(cmdp), "%s/cmd", taskpath);
+        if (n < 0 || (size_t)n >= sizeof(cmdp)) {
+             fprintf(stderr, "Chemin tasks trop long\n");
+            return -1;
+        }
 
         if (parse_command_directory(cmdp, &t->task_command) != 0)
         {
