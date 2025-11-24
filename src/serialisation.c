@@ -1,0 +1,117 @@
+#include <unistd.h>
+#include <stdint.h>
+#include <endian.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "task.h"
+#include <stdint.h>
+
+int read_uint8_be(int fd, uint8_t *value){
+    uint8_t tmp;
+    ssize_t res = read(fd, &tmp, sizeof(tmp));
+    if (res != sizeof(tmp)){
+        perror("read_uint8_be");
+        return -1;
+    }
+    *value = tmp;
+    return 0;
+}
+
+
+int read_uint16_be(int fd, uint16_t *value){ // lit entier 16 entier Big Endian
+    uint16_t tmp;
+    ssize_t res = read(fd, &tmp, sizeof(tmp));
+    if (res != sizeof(tmp)){
+        perror("read_uint16_be");
+        return -1;
+    }
+    *value = be16toh(tmp);
+    return 0;
+}
+
+
+int read_uint32_be(int fd, uint32_t *value){ // lit entier 32 entier Big Endian
+    uint32_t tmp;
+    ssize_t res = read(fd, &tmp, sizeof(tmp));
+    if (res != sizeof(tmp))
+    {
+        perror("read_uint32_be");
+        return -1;
+    }
+    *value = be32toh(tmp);
+    return 0;
+}
+
+
+int read_uint64_be(int fd, uint64_t *value){ // lit entier 64 entier Big Endian
+    uint64_t tmp;
+    ssize_t res = read(fd, &tmp, sizeof(tmp));
+    if (res != sizeof(tmp)){
+        perror("read_uint64_be");
+        return -1;
+    }
+    *value = be64toh(tmp);
+    return 0;
+}
+
+
+int read_string(int fd, string *out_string){ // lit un string
+    if (read_uint32_be(fd, &out_string->LENGTH) == -1){ //lit en 32 bit BE
+        return -1;
+    }
+    if (out_string->LENGTH == 0){ // Si longueur nulle rien a alloué
+        out_string->DATA = NULL;
+        return 0;
+    }
+    out_string->DATA = (uint8_t *)malloc(out_string->LENGTH + 1);
+    if (out_string->DATA == NULL)
+        return -1;
+
+    if (read(fd, out_string->DATA, out_string->LENGTH) != out_string->LENGTH){
+        free(out_string->DATA);// free en cas d'erreur
+        out_string->DATA = NULL;
+        return -1;
+    }
+
+    out_string->DATA[out_string->LENGTH] = '\0';
+    return 0;
+}
+
+
+int read_timing(int fd, timing *out_timing){ // Lit structure timing 
+    if (read_uint64_be(fd, &out_timing->MINUTES) == -1){ //minute 64 bit
+        return -1;
+    }
+    if (read_uint32_be(fd, &out_timing->HOURS) == -1){ //heures 32 bit
+        return -1;
+    }
+    if (read_uint8_be(fd, &out_timing->DAYSOFWEEK) == -1){ //jour 8 bit
+        return -1;
+    }
+    return 0;
+}
+
+
+int read_arguments(int fd, arguments *out_arguments){  //Lit une structure arguments 
+    if (read_uint32_be(fd, &out_arguments->ARGC) == -1){
+        return -1;
+    }
+
+    out_arguments->ARGV = (string *)malloc(out_arguments->ARGC * sizeof(string));
+    if (out_arguments->ARGV == NULL){
+        return -1;
+    }
+
+    for (uint32_t i = 0; i < out_arguments->ARGC; i++){
+        if (read_string(fd, &out_arguments->ARGV[i]) == -1){ // En cas d'erreur,free tout ce qu'on a alloué
+            for (uint32_t j = 0; j < i; j++){
+                free(out_arguments->ARGV[j].DATA);
+            }
+            free(out_arguments->ARGV);
+            out_arguments->ARGV = NULL;
+            out_arguments->ARGC = 0;
+            return -1;
+        }
+    }
+    return 0;
+}
