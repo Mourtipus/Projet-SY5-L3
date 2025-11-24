@@ -77,7 +77,7 @@ int main(int argc, char *argv[])
     {
         if (opt == 'r')
         {
-            // On copie dans le tableau char[1024]
+            // On copie dans le tableau char[MAX]
             strncpy(daemon->dir_path, optarg, sizeof(daemon->dir_path) - 1);
             daemon->dir_path[sizeof(daemon->dir_path) - 1] = '\0';
         }

@@ -1,5 +1,5 @@
 #include "executor.h"
-#include "task.h" // Indispensable pour accéder à task_dir
+#include "task.h" 
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <endian.h>
 #include <time.h>
+#define MAX 2048
 
 //convertisseur pour utliser execvp (execvp(const char *file, char *const argv[])) (string en char**)
 static char **args_to_argv(arguments *args){
@@ -30,7 +31,7 @@ static char **args_to_argv(arguments *args){
 
 
 static void Viderlogs(task_t *task){
-    char path[2048];
+    char path[MAX];
 
     // Vider stdout
     snprintf(path, sizeof(path), "%s/stdout", task->task_dir);
@@ -54,8 +55,8 @@ int execute_simple_task(task_t *task, arguments *args){
     }
 
     if (pid == 0){ // Processus Enfant
-        char stdout_path[2048];
-        char stderr_path[2048];
+        char stdout_path[MAX];
+        char stderr_path[MAX];
 
         snprintf(stdout_path, sizeof(stdout_path), "%s/stdout", task->task_dir); // chemin sortie
         snprintf(stderr_path, sizeof(stderr_path), "%s/stderr", task->task_dir); // chemin erreur
@@ -108,7 +109,7 @@ int execute_simple_task(task_t *task, arguments *args){
 }
 
 /*
- * Fonction  qui execute des taches (Sequence ou Simple)
+ Fonction  qui execute des taches (Sequence ou Simple)
  Si is_root = 1 alors ca vide les logs au début, et écrit dans times-exitcodes à la fin.
  Si is_root = 0 on appel recursivement la fonction sans toucher aux fichier logs
  */
@@ -152,7 +153,7 @@ int execute_task(task_t *task, int is_root){
 
     // Si c'est la tâche racine, on ecrit ensuit le dernier code de retour dans times-exitcodes ainsi que l'heure a laquelle la tache a finit de s'executer
     if (is_root){
-        char log_path[2048];
+        char log_path[MAX];
         snprintf(log_path, sizeof(log_path), "%s/times-exitcodes", task->task_dir);
 
         int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);

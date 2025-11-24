@@ -10,14 +10,12 @@
 #include "serialisation.h"
 #include "task.h"
 #include "erraid.h"
+#define MAX 2048
 
-/*
- * Fonction récursive qui lit un dossier cmd/
- * et remplit une structure command.
- */
+
 int parse_command_directory(const char *cmdpath, command *cmd)
 {
-    char filepath[1024];
+    char filepath[MAX];
     int fd;
 
     /* lire le type */
@@ -124,7 +122,7 @@ int parse_command_directory(const char *cmdpath, command *cmd)
         /* parser chaque sous-dossier */
         for (int i = 0; i < nb; i++)
         {
-            char subdir[1024];
+            char subdir[MAX];
             sprintf(subdir, "%s/%s", cmdpath, names[i]);
 
             if (parse_command_directory(subdir, &cx->CMD[i]) != 0)
@@ -145,14 +143,11 @@ int parse_command_directory(const char *cmdpath, command *cmd)
     return -1;
 }
 
-/*
- * Charge toutes les tâches du dossier tasks/
- * et remplit daemon->tasks / daemon->nbtasks
- */
+
 int load_all_tasks(erraid_daemon_t *daemon)
 {
     int n;
-    char tasksdir[1024];
+    char tasksdir[MAX];
     n =snprintf(tasksdir,sizeof(tasksdir), "%s/tasks", daemon->dir_path);
     if (n < 0 || (size_t)n >= sizeof(tasksdir)) {
      fprintf(stderr, "Chemin tasks trop long\n");
@@ -197,22 +192,19 @@ int load_all_tasks(erraid_daemon_t *daemon)
 
         t->task_id = strtoull(ent->d_name, NULL, 10);
 
-        char taskpath[1024];
+        char taskpath[MAX];
         n = snprintf(taskpath,sizeof(taskpath), "%s/%s", tasksdir, ent->d_name);
         if (n < 0 || (size_t)n >= sizeof(taskpath)) {
              fprintf(stderr, "Chemin tasks trop long\n");
         return -1;
         }
 
-        // --- CORRECTION ---
-        // On copie la chaîne DANS le tableau t->task_dir
-        // On n'alloue pas un nouveau pointeur.
-        strncpy(t->task_dir, taskpath, sizeof(t->task_dir) - 1);
-        t->task_dir[sizeof(t->task_dir) - 1] = '\0'; // Sécurité
-        // --- FIN CORRECTION ---
 
-        /* timing */
-        char tp[1024];
+        strncpy(t->task_dir, taskpath, sizeof(t->task_dir) - 1);
+        t->task_dir[sizeof(t->task_dir) - 1] = '\0'; 
+
+
+        char tp[MAX];
         n = snprintf(tp,sizeof(tp), "%s/timing", taskpath);
         if (n < 0 || (size_t)n >= sizeof(tp)) {
             fprintf(stderr, "Chemin tasks trop long\n");
@@ -223,7 +215,6 @@ int load_all_tasks(erraid_daemon_t *daemon)
         if (fd < 0)
         {
             perror("open timing");
-            // free(t->task_dir); // <-- SUPPRIMER (ce n'est pas un pointeur)
             free(t);
             daemon->nbtasks--;
             continue;
@@ -232,15 +223,13 @@ int load_all_tasks(erraid_daemon_t *daemon)
         if (read_timing(fd, &t->task_timing) != 0)
         {
             close(fd);
-            // free(t->task_dir); // <-- SUPPRIMER
             free(t);
             daemon->nbtasks--;
             continue;
         }
         close(fd);
 
-        /* commande */
-        char cmdp[1024];
+        char cmdp[MAX];
         n = snprintf(cmdp,sizeof(cmdp), "%s/cmd", taskpath);
         if (n < 0 || (size_t)n >= sizeof(cmdp)) {
              fprintf(stderr, "Chemin tasks trop long\n");
@@ -249,7 +238,6 @@ int load_all_tasks(erraid_daemon_t *daemon)
 
         if (parse_command_directory(cmdp, &t->task_command) != 0)
         {
-            // free(t->task_dir); // <-- SUPPRIMER
             free(t);
             daemon->nbtasks--;
             continue;
