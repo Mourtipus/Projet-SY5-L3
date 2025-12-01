@@ -72,21 +72,36 @@ int main(int argc, char *argv[])
     // par défaut : /tmp/$USER/erraid
     snprintf(daemon->dir_path, sizeof(daemon->dir_path), "/tmp/%s/erraid", getenv("USER"));
 
+    snprintf(daemon->pipes_dir_path, sizeof(daemon->pipes_dir_path), "%s/pipes", daemon->dir_path);//creation dossier pipes
+
     int opt;
-    while ((opt = getopt(argc, argv, "r:")) != -1)
-    {
-        if (opt == 'r')
-        {
-            // On copie dans le tableau char[MAX]
-            strncpy(daemon->dir_path, optarg, sizeof(daemon->dir_path) - 1);
-            daemon->dir_path[sizeof(daemon->dir_path) - 1] = '\0';
+    while ((opt = getopt(argc, argv, "r:")) != -1){
+        switch (opt) {
+            case 'r':
+                strncpy(daemon->dir_path, optarg, sizeof(daemon->dir_path) - 1);
+                daemon->dir_path[sizeof(daemon->dir_path) - 1] = '\0';
+                snprintf(daemon->pipes_dir_path, sizeof(daemon->pipes_dir_path), "%s/pipes", daemon->dir_path);
+                break;
+            case 'p': // repertoire des tubes
+                strncpy(daemon->pipes_dir_path, optarg, sizeof(daemon->pipes_dir_path) - 1);
+                daemon->pipes_dir_path[sizeof(daemon->pipes_dir_path) - 1] = '\0';
+                break;
+            case 'q': // arrêt du démon
+                printf("Option -q détectée : arrêt immédiat.\n");
+                free(daemon);
+                return 0;
+            default:
+                fprintf(stderr, "Usage: %s [-r RUN_DIRECTORY]\n", argv[0]);
+                free(daemon);
+                return 1;
         }
-        else
-        {
-            fprintf(stderr, "Usage: %s [-r RUN_DIRECTORY]\n", argv[0]);
-            free(daemon);
-            return 1;
-        }
+    }
+    
+    //initialisation des pipes
+    if (setup_pipes(daemon) != 0) {
+        fprintf(stderr, "Erreur initialisation pipes.\n");
+        free(daemon);
+        return 1;
     }
 
     // On charge chaque tache avant de lancer le demon
