@@ -15,7 +15,7 @@ typedef struct
 
 	char dir_path[MAX];
 
-	char *pipes_dir_path;
+	char pipes_dir_path[MAX];
 	int erraid_request_pipe_fd;
 	int erraid_reply_pipe_fd;
 
