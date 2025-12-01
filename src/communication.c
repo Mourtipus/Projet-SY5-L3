@@ -8,12 +8,6 @@
 #include <string.h>
 
 int setup_pipes(erraid_daemon_t *daemon) {
-    if (mkdir(daemon->pipes_dir_path, 0700) == -1 && errno != EEXIST) { // on regarde si le dossier pipes a été créer 
-        perror("mkdir pipes");
-        return -1;
-    }
-
-
     if (mkdir(daemon->pipes_dir_path, S_IRWXU) == -1 && errno != EEXIST) { //on creer le dossier pipes , si il existe deja pas d'erreur aussi. (S_IRWXU pour lutilisateur seulement)
         perror("mkdir pipes directory");
         return -1;
