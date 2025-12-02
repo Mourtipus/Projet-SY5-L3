@@ -6,10 +6,12 @@
 #include "task.h"
 #include <stdint.h>
 
-int read_uint8_be(int fd, uint8_t *value){
+int read_uint8_be(int fd, uint8_t *value)
+{
     uint8_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
-    if (res != sizeof(tmp)){
+    if (res != sizeof(tmp))
+    {
         perror("read_uint8_be");
         return -1;
     }
@@ -17,11 +19,12 @@ int read_uint8_be(int fd, uint8_t *value){
     return 0;
 }
 
-
-int read_uint16_be(int fd, uint16_t *value){ // lit entier 16 entier Big Endian
+int read_uint16_be(int fd, uint16_t *value)
+{ // lit entier 16 entier Big Endian
     uint16_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
-    if (res != sizeof(tmp)){
+    if (res != sizeof(tmp))
+    {
         perror("read_uint16_be");
         return -1;
     }
@@ -29,8 +32,8 @@ int read_uint16_be(int fd, uint16_t *value){ // lit entier 16 entier Big Endian
     return 0;
 }
 
-
-int read_uint32_be(int fd, uint32_t *value){ // lit entier 32 entier Big Endian
+int read_uint32_be(int fd, uint32_t *value)
+{ // lit entier 32 entier Big Endian
     uint32_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
     if (res != sizeof(tmp))
@@ -42,11 +45,12 @@ int read_uint32_be(int fd, uint32_t *value){ // lit entier 32 entier Big Endian
     return 0;
 }
 
-
-int read_uint64_be(int fd, uint64_t *value){ // lit entier 64 entier Big Endian
+int read_uint64_be(int fd, uint64_t *value)
+{ // lit entier 64 entier Big Endian
     uint64_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
-    if (res != sizeof(tmp)){
+    if (res != sizeof(tmp))
+    {
         perror("read_uint64_be");
         return -1;
     }
@@ -54,12 +58,14 @@ int read_uint64_be(int fd, uint64_t *value){ // lit entier 64 entier Big Endian
     return 0;
 }
 
-
-int read_string(int fd, string *out_string){ // lit un string
-    if (read_uint32_be(fd, &out_string->LENGTH) == -1){ //lit en 32 bit BE
+int read_string(int fd, string *out_string)
+{ // lit un string
+    if (read_uint32_be(fd, &out_string->LENGTH) == -1)
+    { // lit en 32 bit BE
         return -1;
     }
-    if (out_string->LENGTH == 0){ // Si longueur nulle rien a alloué
+    if (out_string->LENGTH == 0)
+    { // Si longueur nulle rien a alloué
         out_string->DATA = NULL;
         return 0;
     }
@@ -67,8 +73,9 @@ int read_string(int fd, string *out_string){ // lit un string
     if (out_string->DATA == NULL)
         return -1;
 
-    if (read(fd, out_string->DATA, out_string->LENGTH) != out_string->LENGTH){
-        free(out_string->DATA);// free en cas d'erreur
+    if (read(fd, out_string->DATA, out_string->LENGTH) != out_string->LENGTH)
+    {
+        free(out_string->DATA); // free en cas d'erreur
         out_string->DATA = NULL;
         return -1;
     }
@@ -77,34 +84,42 @@ int read_string(int fd, string *out_string){ // lit un string
     return 0;
 }
 
-
-int read_timing(int fd, timing *out_timing){ // Lit structure timing 
-    if (read_uint64_be(fd, &out_timing->MINUTES) == -1){ //minute 64 bit
+int read_timing(int fd, timing *out_timing)
+{ // Lit structure timing
+    if (read_uint64_be(fd, &out_timing->MINUTES) == -1)
+    { // minute 64 bit
         return -1;
     }
-    if (read_uint32_be(fd, &out_timing->HOURS) == -1){ //heures 32 bit
+    if (read_uint32_be(fd, &out_timing->HOURS) == -1)
+    { // heures 32 bit
         return -1;
     }
-    if (read_uint8_be(fd, &out_timing->DAYSOFWEEK) == -1){ //jour 8 bit
+    if (read_uint8_be(fd, &out_timing->DAYSOFWEEK) == -1)
+    { // jour 8 bit
         return -1;
     }
     return 0;
 }
 
-
-int read_arguments(int fd, arguments *out_arguments){  //Lit une structure arguments 
-    if (read_uint32_be(fd, &out_arguments->ARGC) == -1){
+int read_arguments(int fd, arguments *out_arguments)
+{ // Lit une structure arguments
+    if (read_uint32_be(fd, &out_arguments->ARGC) == -1)
+    {
         return -1;
     }
 
     out_arguments->ARGV = (string *)malloc(out_arguments->ARGC * sizeof(string));
-    if (out_arguments->ARGV == NULL){
+    if (out_arguments->ARGV == NULL)
+    {
         return -1;
     }
 
-    for (uint32_t i = 0; i < out_arguments->ARGC; i++){
-        if (read_string(fd, &out_arguments->ARGV[i]) == -1){ // En cas d'erreur,free tout ce qu'on a alloué
-            for (uint32_t j = 0; j < i; j++){
+    for (uint32_t i = 0; i < out_arguments->ARGC; i++)
+    {
+        if (read_string(fd, &out_arguments->ARGV[i]) == -1)
+        { // En cas d'erreur,free tout ce qu'on a alloué
+            for (uint32_t j = 0; j < i; j++)
+            {
                 free(out_arguments->ARGV[j].DATA);
             }
             free(out_arguments->ARGV);
@@ -112,6 +127,95 @@ int read_arguments(int fd, arguments *out_arguments){  //Lit une structure argum
             out_arguments->ARGC = 0;
             return -1;
         }
+    }
+    return 0;
+}
+
+int write_uint8_be(int fd, uint8_t value) // ecrit 8 bits en big endian
+{
+    ssize_t res = write(fd, &value, sizeof(value));
+    if (res != (ssize_t)sizeof(value))
+    {
+        perror("write_uint8_be");
+        return -1;
+    }
+    return 0;
+}
+
+int write_uint16_be(int fd, uint16_t value) // ecrit 16 bits en big endian
+{
+    uint16_t tmp = htobe16(value);
+    ssize_t res = write(fd, &tmp, sizeof(tmp));
+    if (res != (ssize_t)sizeof(tmp))
+    {
+        perror("write_uint16_be");
+        return -1;
+    }
+    return 0;
+}
+
+int write_uint32_be(int fd, uint32_t value) // ecrit 32 bits en big endian
+{
+    uint32_t tmp = htobe32(value);
+    ssize_t res = write(fd, &tmp, sizeof(tmp));
+    if (res != (ssize_t)sizeof(tmp))
+    {
+        perror("write_uint32_be");
+        return -1;
+    }
+    return 0;
+}
+
+int write_uint64_be(int fd, uint64_t value) // ecrit 64 bits en big endian
+{
+    uint64_t tmp = htobe64(value);
+    ssize_t res = write(fd, &tmp, sizeof(tmp));
+    if (res != (ssize_t)sizeof(tmp))
+    {
+        perror("write_uint64_be");
+        return -1;
+    }
+    return 0;
+}
+
+int write_string(int fd, const string *str)
+{
+    if (write_uint32_be(fd, str->LENGTH) == -1)
+        return -1;
+
+    if (str->LENGTH == 0)
+        return 0;
+
+    ssize_t res = write(fd, str->DATA, str->LENGTH);
+    if (res != (ssize_t)str->LENGTH)
+    {
+        perror("write_string");
+        return -1;
+    }
+    return 0;
+}
+
+int write_timing(int fd, const timing *t)
+{
+    if (write_uint64_be(fd, t->MINUTES) == -1)
+        return -1;
+    if (write_uint32_be(fd, t->HOURS) == -1)
+        return -1;
+    if (write_uint8_be(fd, t->DAYSOFWEEK) == -1)
+        return -1;
+
+    return 0;
+}
+
+int write_arguments(int fd, const arguments *args)
+{
+    if (write_uint32_be(fd, args->ARGC) == -1)
+        return -1;
+
+    for (uint32_t i = 0; i < args->ARGC; i++)
+    {
+        if (write_string(fd, &args->ARGV[i]) == -1)
+            return -1;
     }
     return 0;
 }
