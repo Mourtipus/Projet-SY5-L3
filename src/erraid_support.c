@@ -37,11 +37,10 @@ void handle_client_request(erraid_daemon_t *daemon) {
         case OP_TERMINATE: // TERMINATE -q
             printf(" OP_TERMINATE\n");
             send_simple_reply(rep_fd, ANS_OK);
-            daemon->is_running = 0; // Ceci arrêtera la boucle while dans erraid.c !
+            daemon->is_running = 0;
             break;
 
         case OP_TIMES_EXITCODES: // TIMES_EXITCODES -x
-            // Note: Il faudrait lire l'ID (uint64) qui suit l'opcode
             printf("OP_TIMES_EXITCODES\n");
             send_error_reply(rep_fd, ERR_NF);
             break;
