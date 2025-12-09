@@ -34,6 +34,30 @@ static int connect_daemon(tadmor_client_t *client) {
     return 0;
 }
 
+void print_history(int fd) {
+    uint32_t nb_runs;
+    if (read_uint32_be(fd, &nb_runs) != 0) {
+        fprintf(stderr, "erreur read_uint32_be\n");
+        return;
+    }
+
+    for (uint32_t i = 0; i < nb_runs; i++) {
+        uint64_t time;
+        uint16_t exit_code;
+
+        if (read_uint64_be(fd, &time) != 0 || read_uint16_be(fd, &exit_code) != 0) {
+            fprintf(stderr, "erreur read_uint64_be %d\n", i);
+            return;
+        }
+        time_t t = (time_t)time;
+        struct tm *tm_info = localtime(&t);
+        char buffer[26];
+        strftime(buffer, 26, "%Y-%m-%d %H:%M:%S", tm_info);
+
+        printf("%s %d\n", buffer, exit_code);
+    }
+}
+
 //fonction pour envoyer des requêtes (grâce aux write_uint)
 int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id) {
     uint16_t status;
@@ -57,7 +81,11 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id) {
         return -1;
     }
     if (status == ANS_OK) {
-        printf("ok\n");
+        if (opcode == OP_TIMES_EXITCODES) {
+            print_history(client->reply_fd);
+        } else {
+            printf("ok\n"); 
+        }
         return 0;
     } 
     else if (status == ANS_ERROR) { //erreur au niveau du serveur
@@ -75,7 +103,7 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id) {
         return -1;
     } 
     else { //erreur pas prévue
-        fprintf(stderr, " erreur imprévue x%04X\n", ans_type);
+        fprintf(stderr, " erreur imprévue x%04X\n", status);
         return -1;
     }
 }
@@ -132,7 +160,7 @@ int main(int argc, char *argv[]) {
                 break;
 
             default:
-                fprintf(stderr, "utilisez -l, -q, -x, -o ou -e\n", argv[0]);
+                fprintf(stderr, "utilisez %s -l, -q, -x, -o ou -e\n", argv[0]);
                 exit(EXIT_FAILURE);
         }
     }

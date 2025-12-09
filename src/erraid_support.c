@@ -3,15 +3,24 @@
 #include "protocole.h"
 #include "serialisation.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <errno.h>
-
 static void send_simple_reply(int fd, uint16_t status) {
     if (write_uint16_be(fd, status) != 0) {
         perror("send_simple_reply");
     }
 }
-
+static task_t *find_task_by_id(erraid_daemon_t *daemon, uint64_t id) {
+    for (uint32_t i = 0; i < daemon->nbtasks; i++) {
+        if (daemon->tasks[i]->task_id == id) {
+            return daemon->tasks[i];
+        }
+    }
+    return NULL;
+}
 
 static void send_error_reply(int fd, uint16_t err_code) {
     write_uint16_be(fd, ANS_ERROR);
@@ -42,10 +51,55 @@ void handle_client_request(erraid_daemon_t *daemon) {
             daemon->is_running = 0;
             break;
 
-        case OP_TIMES_EXITCODES: // TIMES_EXITCODES -x
+        case OP_TIMES_EXITCODES: {
             printf("OP_TIMES_EXITCODES\n");
-            send_error_reply(rep_fd, ERR_NF);
+            uint64_t task_id;
+            if (read_uint64_be(req_fd, &task_id) != 0) { //on récupère et vérifie que l'id est bonne
+                return; 
+            }
+            task_t *task = find_task_by_id(daemon, task_id); //on cherche la tâche lié à l'id
+            if (!task) {
+                send_error_reply(rep_fd, ERR_NF);
+                break;
+            }
+            char path[2048];
+            snprintf(path, sizeof(path), "%s/times-exitcodes", task->task_dir);
+            int file_fd = open(path, O_RDONLY);
+            if (file_fd < 0) {
+                send_simple_reply(rep_fd, ANS_OK);
+                write_uint32_be(rep_fd, 0); // 0 entrées
+                break;
+            }
+            struct stat st;
+            if (fstat(file_fd, &st) < 0) {
+                perror("fstat TIMES_EXITCODES");
+                close(file_fd);
+                send_error_reply(rep_fd, ERR_NR); //on envoie au client
+                break;
+            }
+            
+            uint32_t nb_runs = st.st_size / 10;
+
+            // envoie de  la réponse + nombre d'entrées
+            send_simple_reply(rep_fd, ANS_OK);
+            if (write_uint32_be(rep_fd, nb_runs) != 0) {
+                close(file_fd);
+                break;
+            }
+            for (uint32_t i = 0; i < nb_runs; i++) {
+                uint64_t time_val;
+                uint16_t code_val;
+                if (read_uint64_be(file_fd, &time_val) != 0 || 
+                    read_uint16_be(file_fd, &code_val) != 0) {
+                    break;
+                }
+                write_uint64_be(rep_fd, time_val); //envoie les octets de la date
+                write_uint16_be(rep_fd, code_val); //ici ceux du code de retour
+            }
+
+            close(file_fd);
             break;
+        }
 
         case OP_STDOUT: // STDOUT -o
             printf("OP_STDOUT\n");
