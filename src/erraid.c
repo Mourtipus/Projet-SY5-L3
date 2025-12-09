@@ -3,6 +3,7 @@
 #include "analyzer.h"
 #include "executor.h"
 
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,8 +54,15 @@ static void run_daemon(erraid_daemon_t *daemon)
 
         while (waitpid(-1, NULL, WNOHANG) > 0)
             ;
-
-        sleep(60 - (time(NULL) % 60));
+        int seconds_to_wait = 60 - (time(NULL) % 60);
+        int timeout_ms = seconds_to_wait * 1000;
+        int ret = run_poll_loop(daemon, timeout_ms);
+        
+        if (ret == -1) {
+            perror("run_poll_loop");
+            daemon->is_running = 0;
+            break;
+        }
     }
 }
 

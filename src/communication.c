@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <stdio.h>
 #include <errno.h>
+#include <poll.h>
 #include <string.h>
 
 int setup_pipes(erraid_daemon_t *daemon) {
@@ -67,4 +68,25 @@ void cleanup_pipes(erraid_daemon_t *daemon) { // nettoie les pipes
     unlink(reply_path);
     
     //printf("Nettoyage terminé.\n");
+}
+
+int run_poll_loop(erraid_daemon_t *daemon, int timeout_ms) {
+    struct pollfd fds[1];
+    fds[0].fd = daemon->erraid_request_pipe_fd;
+    fds[0].events = POLLIN; 
+    int ret = poll(fds, 1, timeout_ms);
+    if (ret < 0) {
+        if (errno == EINTR) return 0;
+        perror("poll");
+        return -1;
+    }
+
+    if (ret > 0) { //si on a une requête avant la fin du temps
+        if (fds[0].revents & POLLIN) {
+            handle_client_request(daemon);
+            return 1; 
+        }
+    }
+    
+    return 0;
 }
