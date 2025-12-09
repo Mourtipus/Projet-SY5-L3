@@ -22,6 +22,8 @@ void handle_client_request(erraid_daemon_t *daemon) {
     uint16_t opcode;
     int req_fd = daemon->erraid_request_pipe_fd;
     int rep_fd = daemon->erraid_reply_pipe_fd;
+
+  
     if (read_uint16_be(req_fd, &opcode) != 0) {
         return;
     }
