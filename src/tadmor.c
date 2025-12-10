@@ -167,6 +167,20 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
         {
             print_list(client->reply_fd);
         }
+        else if (opcode == OP_STDOUT || opcode == OP_STDERR)
+        {
+            string s;
+            if (read_string(client->reply_fd, &s) != 0)
+            {
+                fprintf(stderr, "erreur read_string \n");
+                return -1;
+            }
+            if (s.LENGTH > 0)
+            {
+                fwrite(s.DATA, 1, s.LENGTH, stdout);
+            }
+            free(s.DATA);
+        }
         else
         {
             printf("ok\n");

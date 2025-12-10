@@ -156,15 +156,68 @@ void handle_client_request(erraid_daemon_t *daemon)
         break;
     }
 
-    case OP_STDOUT: // STDOUT -o
-        printf("OP_STDOUT\n");
-        send_error_reply(rep_fd, ERR_NF);
-        break;
+    case OP_STDOUT:
+    case OP_STDERR:
+        {
+        uint64_t task_id;
 
-    case OP_STDERR: // STDERR -e
-        printf("OP_STDERR\n");
-        send_error_reply(rep_fd, ERR_NF);
+        if (read_uint64_be(req_fd, &task_id) != 0)//on lit l'id
+            return;
+
+        task_t *task = find_task_by_id(daemon, task_id);//on cherche la tache
+        if (!task)
+        {
+            send_error_reply(rep_fd, ERR_NF);
+            break;
+        }
+
+        char path[2048];
+        if (opcode == OP_STDOUT) // on fait le chemin
+            snprintf(path, sizeof(path), "%s/stdout", task->task_dir);
+        else
+            snprintf(path, sizeof(path), "%s/stderr", task->task_dir);
+
+        int fd = open(path, O_RDONLY);
+        if (fd < 0)
+        {
+            send_error_reply(rep_fd, ERR_NR); 
+            break;
+        }
+
+        struct stat st;
+        if (fstat(fd, &st) < 0)
+        {
+            close(fd);
+            send_error_reply(rep_fd, ERR_NR);
+            break;
+        }
+        string content;
+        content.LENGTH = st.st_size;
+        content.DATA = malloc(content.LENGTH + 1);
+        if (!content.DATA)
+        {
+            close(fd);
+            send_error_reply(rep_fd, ERR_NR);
+            break;
+        }
+
+        ssize_t r = read(fd, content.DATA, content.LENGTH);
+        close(fd);
+        if (r != (ssize_t)content.LENGTH)
+        {
+            free(content.DATA);
+            send_error_reply(rep_fd, ERR_NR);
+            break;
+        }
+
+        content.DATA[content.LENGTH] = '\0';
+
+        send_simple_reply(rep_fd, ANS_OK);
+        write_string(rep_fd, &content);
+
+        free(content.DATA);
         break;
+    }
 
     default:
         fprintf(stderr, "default 0x%04X\n", opcode);
