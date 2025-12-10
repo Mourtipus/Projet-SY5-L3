@@ -20,4 +20,5 @@ int write_uint64_be(int fd, uint64_t value);
 int write_string(int fd, const string *s);
 int write_timing(int fd, const timing *t);
 int write_arguments(int fd, const arguments *args);
+char *get_command_string(command *cmd);
 #endif
