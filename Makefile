@@ -1,8 +1,8 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -Iinclude -g
 
-SRCS_ERR = src/erraid.c src/analyzer.c src/serialisation.c src/calendar.c src/executor.c
-SRCS_TAD = src/tadmor.c
+SRCS_ERR = src/erraid.c src/analyzer.c src/serialisation.c src/calendar.c src/executor.c src/erraid_support.c src/communication.c
+SRCS_TAD = src/tadmor.c src/serialisation.c
 
 OBJS_ERR = $(SRCS_ERR:.c=.o)
 OBJS_TAD = $(SRCS_TAD:.c=.o)
