@@ -223,7 +223,7 @@ int write_arguments(int fd, const arguments *args)
 
 char *get_command_string(command *cmd)
 {
-    // Allocation d'un buffer assez grand (4096 octets)
+
     char *buffer = calloc(4096, 1);
     if (!buffer)
         return NULL;
@@ -233,7 +233,7 @@ char *get_command_string(command *cmd)
         arguments *args = &cmd->content.ARGS;
         for (uint32_t i = 0; i < args->ARGC; i++)
         {
-            // args->ARGV[i].DATA est un uint8_t*, on le cast en char*
+
             strcat(buffer, (char *)args->ARGV[i].DATA);
             if (i < args->ARGC - 1)
                 strcat(buffer, " ");
@@ -245,16 +245,16 @@ char *get_command_string(command *cmd)
         complex_command *seq = &cmd->content.CMD;
         for (uint32_t i = 0; i < seq->NBCMDS; i++)
         {
-            char *sub = get_command_string(&seq->CMD[i]); // Récursif
+            char *sub = get_command_string(&seq->CMD[i]); // appel recursif
             if (sub)
             {
                 strcat(buffer, sub);
-                free(sub); // On libère la sous-chaîne temporaire
+                free(sub);
             }
             if (i < seq->NBCMDS - 1)
                 strcat(buffer, "; ");
         }
         strcat(buffer, ")");
     }
-    return buffer; // L'appelant devra faire free(buffer)
+    return buffer;
 }
