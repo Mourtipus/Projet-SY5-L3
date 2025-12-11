@@ -1,4 +1,5 @@
 #include "communication.h"
+#include "erraid_support.h"
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -9,7 +10,7 @@
 #include <string.h>
 
 int setup_pipes(erraid_daemon_t *daemon) {
-    if (mkdir(daemon->pipes_dir_path, S_IRWXU) == -1 && errno != EEXIST) { //on creer le dossier pipes , si il existe deja pas d'erreur aussi. (S_IRWXU pour lutilisateur seulement)
+    if (mkdir(daemon->pipes_dir_path, 0666) == -1 && errno != EEXIST) { //on creer le dossier pipes , si il existe deja pas d'erreur aussi. (S_IRWXU pour lutilisateur seulement)
         perror("mkdir pipes directory");
         return -1;
     }
@@ -23,11 +24,11 @@ int setup_pipes(erraid_daemon_t *daemon) {
     unlink(request_path); //petite prévention ca se trouve les fichier existent, pour les recréer
     unlink(reply_path);
 
-    if (mkfifo(request_path, S_IRUSR | S_IWUSR) != 0) { //creation tube nommées AKA fifo le goat
+    if (mkfifo(request_path, 0666) != 0) { //creation tube nommées AKA fifo le goat
         perror("mkfifo request");
         return -1;
     }
-    if (mkfifo(reply_path, S_IRUSR | S_IWUSR) != 0) { //meme chose pour reply
+    if (mkfifo(reply_path, 0666) != 0) { //meme chose pour reply
         perror("mkfifo reply");
         return -1;
     }

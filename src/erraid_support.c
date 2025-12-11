@@ -1,5 +1,6 @@
 #include "erraid_support.h"
 #include "erraid.h"
+#include <string.h>
 #include "protocole.h"
 #include "serialisation.h"
 #include <stdio.h>

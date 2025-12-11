@@ -2,7 +2,7 @@
 #include "calendar.h"
 #include "analyzer.h"
 #include "executor.h"
-
+#include "communication.h"
 
 #include <stdio.h>
 #include <stdlib.h>
