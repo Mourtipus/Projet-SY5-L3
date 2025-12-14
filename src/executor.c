@@ -10,7 +10,7 @@
 #include <errno.h>
 #include <endian.h>
 #include <time.h>
-#define MAX 2048
+#define MAX 4096
 
 //convertisseur pour utliser execvp (execvp(const char *file, char *const argv[])) (string en char**)
 static char **args_to_argv(arguments *args){

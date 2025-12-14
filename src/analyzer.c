@@ -10,7 +10,7 @@
 #include "serialisation.h"
 #include "task.h"
 #include "erraid.h"
-#define MAX 2048
+#define MAX 4096
 
 
 int parse_command_directory(const char *cmdpath, command *cmd)

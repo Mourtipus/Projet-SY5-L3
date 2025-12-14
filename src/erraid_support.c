@@ -9,6 +9,8 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <errno.h>
+#define MAX 4096
+
 static void send_simple_reply(int fd, uint16_t status)
 {
     if (write_uint16_be(fd, status) != 0)
@@ -100,7 +102,7 @@ void handle_client_request(erraid_daemon_t *daemon)
             break;
         }
 
-        char path[2048];
+        char path[MAX];
         snprintf(path, sizeof(path), "%s/times-exitcodes", task->task_dir);
 
         int file_fd = open(path, O_RDONLY);
@@ -163,7 +165,7 @@ void handle_client_request(erraid_daemon_t *daemon)
             break;
         }
 
-        char path[2048];
+        char path[MAX];
         if (opcode == OP_STDOUT)
             snprintf(path, sizeof(path), "%s/stdout", task->task_dir);
         else
