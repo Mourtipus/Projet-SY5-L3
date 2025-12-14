@@ -64,36 +64,115 @@ void print_history(int fd)
 }
 void print_bitmask(uint64_t val, int range)
 {
-    // si tous les bits sont à 1 (c'est-à-dire "*")
     uint64_t all_ones = 0;
     for (int i = 0; i < range; i++)
         all_ones |= (1ULL << i);
 
-    //
+    // cas "*"
     if ((val & all_ones) == all_ones)
     {
         printf("* ");
         return;
     }
 
-    // Sinon, on liste les indices des bits à 1 (ex: "0,3,6")
-    int count = 0;
-    for (int i = 0; i < range; i++)
+    int first = 1;
+
+    for (int i = 0; i < range;)
     {
-        if ((val >> i) & 1)
+        // sauter les bits à 0
+        if (!(val & (1ULL << i)))
         {
-            if (count > 0)
-                printf(",");
-            printf("%d", i);
-            count++;
+            i++;
+            continue;
         }
+
+        int start = i;
+        int end = i;
+
+        // agrandir la plage tant que les bits suivants sont à 1
+        while (end + 1 < range && (val & (1ULL << (end + 1))))
+        {
+            end++;
+        }
+
+        if (!first)
+            printf(",");
+
+        if (start == end)
+        {
+            printf("%d", start);
+        }
+        else
+        {
+            printf("%d-%d", start, end);
+        }
+
+        first = 0;
+        i = end + 1;
     }
 
-    // Cas où rien n'est activé
-    if (count == 0)
+    // aucun bit à 1 → "-"
+    if (first)
         printf("-");
 
     printf(" ");
+}
+
+// Fonction récursive pour lire l'arbre de commande
+// Fonction récursive modifiée
+void print_command_tree(int fd, int is_root)
+{
+    uint16_t type;
+    if (read_uint16_be(fd, &type) != 0)
+        return;
+
+    // 0x5351 correspond à "SQ" (Sequence)
+    if (type == 0x5351)
+    {
+        uint32_t nb_children;
+        read_uint32_be(fd, &nb_children);
+
+        // MODIFICATION ICI : On n'ouvre la parenthèse que si ce n'est PAS la racine
+        if (!is_root)
+        {
+            printf("( ");
+        }
+
+        for (uint32_t i = 0; i < nb_children; i++)
+        {
+            // IMPORTANT : Pour les fils, is_root est toujours 0 (faux)
+            print_command_tree(fd, 0);
+
+            if (i < nb_children - 1)
+            {
+                printf(" ; ");
+            }
+        }
+
+        // MODIFICATION ICI : On ne ferme la parenthèse que si ce n'est PAS la racine
+        if (!is_root)
+        {
+            printf(" )");
+        }
+    }
+    // 0x5349 correspond à "SI" (Simple Instruction)
+    else if (type == 0x5349)
+    {
+        uint32_t nb_args;
+        read_uint32_be(fd, &nb_args);
+
+        for (uint32_t i = 0; i < nb_args; i++)
+        {
+            string arg;
+            if (read_string(fd, &arg) == 0)
+            {
+                printf("%s", (char *)arg.DATA);
+                if (i < nb_args - 1)
+                    printf(" ");
+                free(arg.DATA);
+            }
+        }
+    }
 }
 
 void print_list(int fd)
@@ -110,23 +189,25 @@ void print_list(int fd)
     {
         uint64_t id;
         timing t;
-        string cmd_line;
+        // Note: on enlève 'string cmd_line;' car on ne lit plus une simple string
 
         if (read_uint64_be(fd, &id) != 0)
             break;
         if (read_timing(fd, &t) != 0)
             break;
-        if (read_string(fd, &cmd_line) != 0)
-            break;
 
+        // 1. Affichage ID
         printf("%lu: ", (unsigned long)id);
 
+        // 2. Affichage Cron
         print_bitmask(t.MINUTES, 60);
         print_bitmask(t.HOURS, 24);
         print_bitmask(t.DAYSOFWEEK, 7);
-        printf("%s\n", (char *)cmd_line.DATA);
 
-        free(cmd_line.DATA);
+        // 3. Affichage Arbre de commande (Correction ici)
+        print_command_tree(fd, 1);
+
+        printf("\n");
     }
 }
 
