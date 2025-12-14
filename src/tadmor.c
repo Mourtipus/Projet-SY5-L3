@@ -119,20 +119,18 @@ void print_bitmask(uint64_t val, int range)
 }
 
 // Fonction récursive pour lire l'arbre de commande
-// Fonction récursive modifiée
+
 void print_command_tree(int fd, int is_root)
 {
     uint16_t type;
     if (read_uint16_be(fd, &type) != 0)
         return;
 
-    // 0x5351 correspond à "SQ" (Sequence)
     if (type == 0x5351)
     {
         uint32_t nb_children;
         read_uint32_be(fd, &nb_children);
 
-        // MODIFICATION ICI : On n'ouvre la parenthèse que si ce n'est PAS la racine
         if (!is_root)
         {
             printf("( ");
@@ -140,7 +138,7 @@ void print_command_tree(int fd, int is_root)
 
         for (uint32_t i = 0; i < nb_children; i++)
         {
-            // IMPORTANT : Pour les fils, is_root est toujours 0 (faux)
+
             print_command_tree(fd, 0);
 
             if (i < nb_children - 1)
@@ -149,13 +147,11 @@ void print_command_tree(int fd, int is_root)
             }
         }
 
-        // MODIFICATION ICI : On ne ferme la parenthèse que si ce n'est PAS la racine
         if (!is_root)
         {
             printf(" )");
         }
     }
-    // 0x5349 correspond à "SI" (Simple Instruction)
     else if (type == 0x5349)
     {
         uint32_t nb_args;

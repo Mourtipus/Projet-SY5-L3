@@ -37,135 +37,126 @@ static void send_error_reply(int fd, uint16_t err_code)
 void handle_client_request(erraid_daemon_t *daemon)
 {
     uint16_t opcode;
-    int req_fd = daemon->erraid_request_pipe_fd;
-    int rep_fd = daemon->erraid_reply_pipe_fd;
 
+    int req_fd = daemon->erraid_request_pipe_fd;
     if (read_uint16_be(req_fd, &opcode) != 0)
     {
         return;
     }
+    char reply_path[MAX];
+    snprintf(reply_path, sizeof(reply_path), "%s/erraid-reply-pipe", daemon->pipes_dir_path);
+
+    int rep_fd = open(reply_path, O_WRONLY);
+    if (rep_fd == -1)
+    {
+        perror("open reply pipe dynamic");
+
+        return;
+    }
 
     printf("[Daemon] Requête reçue : 0x%04X\n", opcode);
-    // LES PRINTS on pourra les enlever, c'est juste le temps de faire les tests
+
     switch (opcode)
     {
-    case OP_LIST: // LIST -l
+
+    case OP_LIST:
+    {
         printf("[Daemon] Traitement OP_LIST\n");
 
-        // 1. Envoyer le type de réponse (OK)
         send_simple_reply(rep_fd, ANS_OK);
-
-        // 2. Envoyer le nombre total de tâches
         if (write_uint32_be(rep_fd, daemon->nbtasks) != 0)
-        {
-            perror("write nbtasks");
             break;
-        }
 
-        // 3. Boucler sur chaque tâche pour envoyer ses détails
         for (uint32_t i = 0; i < daemon->nbtasks; i++)
         {
             task_t *t = daemon->tasks[i];
 
-            // A. Envoyer l'ID
+            // ID et Timing
             if (write_uint64_be(rep_fd, t->task_id) != 0)
                 break;
-
-            // B. Envoyer le Timing (Minutes, Heures, Jours)
             if (write_timing(rep_fd, &t->task_timing) != 0)
                 break;
 
-            // C. Envoyer la Commande (sous forme de texte)
-            char *cmd_str = get_command_string(&t->task_command);
-            if (cmd_str)
+            // Commande sous forme d'arbre binaire
+            if (write_command_tree(rep_fd, &t->task_command) != 0)
             {
-                string s;
-                s.LENGTH = (uint32_t)strlen(cmd_str);
-                s.DATA = (uint8_t *)cmd_str;
-
-                if (write_string(rep_fd, &s) != 0)
-                    perror("write_string");
-
-                free(cmd_str);
-            }
-            else
-            {
-                // Fallback si erreur d'allocation
-                string err_s;
-                err_s.LENGTH = 5;
-                err_s.DATA = (uint8_t *)"ERROR";
-                write_string(rep_fd, &err_s);
+                perror("write_command_tree");
+                break;
             }
         }
         break;
+    }
 
-    case OP_TIMES_EXITCODES:
+    case OP_TIMES_EXITCODES: // Commande -x
     {
-        printf("OP_TIMES_EXITCODES\n");
         uint64_t task_id;
         if (read_uint64_be(req_fd, &task_id) != 0)
-        { // on récupère et vérifie que l'id est bonne
-            return;
-        }
-        task_t *task = find_task_by_id(daemon, task_id); // on cherche la tâche lié à l'id
+            break;
+
+        task_t *task = find_task_by_id(daemon, task_id);
         if (!task)
         {
             send_error_reply(rep_fd, ERR_NF);
             break;
         }
+
         char path[2048];
         snprintf(path, sizeof(path), "%s/times-exitcodes", task->task_dir);
+
         int file_fd = open(path, O_RDONLY);
         if (file_fd < 0)
         {
+            // Fichier inexistant = pas d'historique, mais requête valide
             send_simple_reply(rep_fd, ANS_OK);
             write_uint32_be(rep_fd, 0); // 0 entrées
             break;
         }
+
         struct stat st;
         if (fstat(file_fd, &st) < 0)
         {
             perror("fstat TIMES_EXITCODES");
             close(file_fd);
-            send_error_reply(rep_fd, ERR_NR); // on envoie au client
+            send_error_reply(rep_fd, ERR_NR);
             break;
         }
 
+        // Chaque entrée fait 10 octets (8 pour le temps + 2 pour le code)
         uint32_t nb_runs = st.st_size / 10;
 
-        // envoie de  la réponse + nombre d'entrées
         send_simple_reply(rep_fd, ANS_OK);
         if (write_uint32_be(rep_fd, nb_runs) != 0)
         {
             close(file_fd);
             break;
         }
+
         for (uint32_t i = 0; i < nb_runs; i++)
         {
             uint64_t time_val;
             uint16_t code_val;
+
             if (read_uint64_be(file_fd, &time_val) != 0 ||
                 read_uint16_be(file_fd, &code_val) != 0)
             {
                 break;
             }
-            write_uint64_be(rep_fd, time_val); // envoie les octets de la date
-            write_uint16_be(rep_fd, code_val); // ici ceux du code de retour
+            write_uint64_be(rep_fd, time_val);
+            write_uint16_be(rep_fd, code_val);
         }
 
         close(file_fd);
         break;
     }
 
-    case OP_STDOUT:
-    case OP_STDERR:
-        {
+    case OP_STDOUT: // Commande -o
+    case OP_STDERR: // Commande -e
+    {
         uint64_t task_id;
+        if (read_uint64_be(req_fd, &task_id) != 0)
+            break;
 
-        if (read_uint64_be(req_fd, &task_id) != 0)//on lit l'id
-            return;
-
-        task_t *task = find_task_by_id(daemon, task_id);//on cherche la tache
+        task_t *task = find_task_by_id(daemon, task_id);
         if (!task)
         {
             send_error_reply(rep_fd, ERR_NF);
@@ -173,7 +164,7 @@ void handle_client_request(erraid_daemon_t *daemon)
         }
 
         char path[2048];
-        if (opcode == OP_STDOUT) // on fait le chemin
+        if (opcode == OP_STDOUT)
             snprintf(path, sizeof(path), "%s/stdout", task->task_dir);
         else
             snprintf(path, sizeof(path), "%s/stderr", task->task_dir);
@@ -181,7 +172,8 @@ void handle_client_request(erraid_daemon_t *daemon)
         int fd = open(path, O_RDONLY);
         if (fd < 0)
         {
-            send_error_reply(rep_fd, ERR_NR); 
+            // Si le fichier n'existe pas ou ne peut être ouvert
+            send_error_reply(rep_fd, ERR_NR);
             break;
         }
 
@@ -192,9 +184,12 @@ void handle_client_request(erraid_daemon_t *daemon)
             send_error_reply(rep_fd, ERR_NR);
             break;
         }
+
         string content;
         content.LENGTH = st.st_size;
+        // +1 pour le '\0' de sécurité, même si on ne l'envoie pas forcément
         content.DATA = malloc(content.LENGTH + 1);
+
         if (!content.DATA)
         {
             close(fd);
@@ -204,6 +199,7 @@ void handle_client_request(erraid_daemon_t *daemon)
 
         ssize_t r = read(fd, content.DATA, content.LENGTH);
         close(fd);
+
         if (r != (ssize_t)content.LENGTH)
         {
             free(content.DATA);
@@ -211,8 +207,7 @@ void handle_client_request(erraid_daemon_t *daemon)
             break;
         }
 
-        content.DATA[content.LENGTH] = '\0';
-
+        // Envoi de la réponse
         send_simple_reply(rep_fd, ANS_OK);
         write_string(rep_fd, &content);
 
@@ -220,9 +215,20 @@ void handle_client_request(erraid_daemon_t *daemon)
         break;
     }
 
+    case OP_TERMINATE: // Commande -q
+        // Il faut accuser réception avant de s'arrêter
+        send_simple_reply(rep_fd, ANS_OK);
+        daemon->is_running = 0; // Met fin à la boucle while dans erraid.c
+        break;
+
     default:
-        fprintf(stderr, "default 0x%04X\n", opcode);
-        send_simple_reply(rep_fd, ANS_ERROR);
+        fprintf(stderr, "Opcode inconnu: 0x%04X\n", opcode);
+        send_error_reply(rep_fd, 0); // Erreur générique
         break;
     }
+
+    // --- ETAPE CRUCIALE 2 : FERMETURE DU TUBE DE REPONSE ---
+    // C'est ce close() qui envoie le signal EOF au client/test python.
+    // Sans lui, le test attend indéfiniment et time out.
+    close(rep_fd);
 }

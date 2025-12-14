@@ -52,13 +52,7 @@ int setup_pipes(erraid_daemon_t *daemon)
         return -1;
     }
 
-    daemon->erraid_reply_pipe_fd = open(reply_path, O_RDWR | O_NONBLOCK);
-    if (daemon->erraid_reply_pipe_fd == -1)
-    {
-        perror("open reply pipe");
-        close(daemon->erraid_request_pipe_fd);
-        return -1;
-    }
+    daemon->erraid_reply_pipe_fd = -1;
 
     return 0;
 }

@@ -220,6 +220,37 @@ int write_arguments(int fd, const arguments *args)
     }
     return 0;
 }
+int write_command_tree(int fd, const command *cmd)
+{
+
+    if (write_uint16_be(fd, cmd->TYPE) != 0)
+        return -1;
+
+    if (cmd->TYPE == 0x5349)
+    {
+        if (write_arguments(fd, &cmd->content.ARGS) != 0)
+            return -1;
+    }
+    else if (cmd->TYPE == 0x5351)
+    {
+        complex_command *seq = &cmd->content.CMD;
+
+        if (write_uint32_be(fd, seq->NBCMDS) != 0)
+            return -1;
+
+        for (uint32_t i = 0; i < seq->NBCMDS; i++)
+        {
+            if (write_command_tree(fd, &seq->CMD[i]) != 0)
+                return -1;
+        }
+    }
+    else
+    {
+        fprintf(stderr, "Erreur: Type de commande inconnu (0x%04X)\n", cmd->TYPE);
+        return -1;
+    }
+    return 0;
+}
 
 char *get_command_string(command *cmd)
 {
