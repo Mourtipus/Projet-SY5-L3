@@ -1,8 +1,8 @@
 #ifndef ERRAID_H
 #define ERRAID_H
 
-#include "task.h" 
-#define MAX 2048
+#include "task.h"
+#define MAX 4096
 
 typedef struct
 {
