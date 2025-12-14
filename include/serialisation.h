@@ -21,4 +21,5 @@ int write_string(int fd, const string *s);
 int write_timing(int fd, const timing *t);
 int write_arguments(int fd, const arguments *args);
 char *get_command_string(command *cmd);
+int write_command_tree(int fd, const command *cmd);
 #endif
