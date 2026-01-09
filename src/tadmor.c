@@ -305,11 +305,9 @@ int main(int argc, char *argv[])
         user = "unknown";
     snprintf(client.pipes_dir, sizeof(client.pipes_dir), DEFAULT_PIPES_DIR, user);
 
-    while ((opt = getopt(argc, argv, "p:lx:o:e:q")) != -1)
-    {
-        switch (opt)
-        {
-        case 'p': // les '-' avant les commandes, on traite les cas
+ while ((opt = getopt(argc, argv, "P:lqo:e:x:")) != -1) {
+    switch (opt){
+        case 'P':
             strncpy(client.pipes_dir, optarg, sizeof(client.pipes_dir) - 1);
             client.pipes_dir[sizeof(client.pipes_dir) - 1] = '\0';
             break;

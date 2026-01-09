@@ -83,23 +83,23 @@ int main(int argc, char *argv[])
     snprintf(daemon->pipes_dir_path, sizeof(daemon->pipes_dir_path), "%s/pipes", daemon->dir_path);//creation dossier pipes
 
     int opt;
-    while ((opt = getopt(argc, argv, "r:")) != -1){
+    while ((opt = getopt(argc, argv, "R:P:Fq")) != -1) {
         switch (opt) {
-            case 'r':
+            case 'R': 
                 strncpy(daemon->dir_path, optarg, sizeof(daemon->dir_path) - 1);
                 daemon->dir_path[sizeof(daemon->dir_path) - 1] = '\0';
                 snprintf(daemon->pipes_dir_path, sizeof(daemon->pipes_dir_path), "%s/pipes", daemon->dir_path);
                 break;
-            case 'p': // repertoire des tubes
+            case 'P':
                 strncpy(daemon->pipes_dir_path, optarg, sizeof(daemon->pipes_dir_path) - 1);
                 daemon->pipes_dir_path[sizeof(daemon->pipes_dir_path) - 1] = '\0';
                 break;
             case 'q': // arrêt du démon
-                printf("Option -q détectée : arrêt immédiat.\n");
+                printf("Arrêt du démon demandé.\n");
                 free(daemon);
                 return 0;
             default:
-                fprintf(stderr, "Usage: %s [-r RUN_DIRECTORY]\n", argv[0]);
+                fprintf(stderr, "Usage: %s [-R RUN_DIR] [-P PIPES_DIR] [-F]\n", argv[0]);
                 free(daemon);
                 return 1;
         }
