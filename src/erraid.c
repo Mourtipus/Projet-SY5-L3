@@ -66,6 +66,39 @@ static void run_daemon(erraid_daemon_t *daemon)
     }
 }
 
+void daemonize() {
+    pid_t pid = fork();
+
+    if (pid < 0) {
+        perror("fork");
+        exit(EXIT_FAILURE);
+    }
+
+    if (pid > 0) {
+        exit(EXIT_SUCCESS);
+    }
+
+    if (setsid() < 0) {
+        perror("setsid");
+        exit(EXIT_FAILURE);
+    }
+
+    // On change le répertoire de travail vers la racine pour ne pas bloquer un montage
+    chdir("/");
+
+    // On ferme les entrées/sorties standards et on les redirige vers /dev/null
+    int fd = open("/dev/null", O_RDWR);
+    if (fd != -1) {
+        dup2(fd, STDIN_FILENO);
+        dup2(fd, STDOUT_FILENO);
+        dup2(fd, STDERR_FILENO);
+        if (fd > 2) close(fd);
+    }
+    
+    // On réinitialise le masque de création de fichiers
+    umask(0);
+}
+
 int main(int argc, char *argv[])
 {
 
@@ -94,7 +127,10 @@ int main(int argc, char *argv[])
                 strncpy(daemon->pipes_dir_path, optarg, sizeof(daemon->pipes_dir_path) - 1);
                 daemon->pipes_dir_path[sizeof(daemon->pipes_dir_path) - 1] = '\0';
                 break;
-            case 'q': // arrêt du démon
+            case 'F':
+                foreground = 1;
+                break;
+            case 'q':
                 printf("Arrêt du démon demandé.\n");
                 free(daemon);
                 return 0;
@@ -103,6 +139,10 @@ int main(int argc, char *argv[])
                 free(daemon);
                 return 1;
         }
+    }
+
+    if (!foreground) {
+        daemonize();
     }
     
     //initialisation des pipes
