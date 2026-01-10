@@ -223,6 +223,68 @@ void handle_client_request(erraid_daemon_t *daemon)
         daemon->is_running = 0; // Met fin à la boucle while dans erraid.c
         break;
 
+    
+    case OP_CREATE: {
+        timing t;
+        command cmd;
+
+        //Lire depuis le tube
+        if (read_timing(daemon->erraid_request_pipe_fd, &t) != 0) break;
+        if (read_command_tree(daemon->erraid_request_pipe_fd, &cmd) != 0) break;
+
+        //Créer le dossier de la tâche
+        uint64_t id = daemon->next_task_id++;
+        char task_dir[MAX];
+        snprintf(task_dir, MAX, "%s/tasks/%lu", daemon->dir_path, id);
+        mkdir(task_dir, 0700);
+
+        //Sauvegarder le timing
+        char path[MAX];
+        snprintf(path, MAX, "%s/timing", task_dir);
+        int fd_t = open(path, O_WRONLY | O_CREAT, 0600);
+        write_timing(fd_t, &t);
+        close(fd_t);
+
+        //Sauvegarder la commande (Dossier cmd/)
+        snprintf(path, MAX, "%s/cmd", task_dir);
+        mkdir(path, 0700);
+        
+        char type_path[MAX], argv_path[MAX];
+        snprintf(type_path, MAX, "%s/cmd/type", task_dir);
+        snprintf(argv_path, MAX, "%s/cmd/argv", task_dir);
+        
+        int fd_type = open(type_path, O_WRONLY | O_CREAT, 0600);
+        write_uint16_be(fd_type, cmd.TYPE);
+        close(fd_type);
+        
+        if (cmd.TYPE == 0x5349) {
+            int fd_argv = open(argv_path, O_WRONLY | O_CREAT, 0600);
+            write_uint32_be(fd_argv, cmd.content.ARGS.ARGC);
+            for(uint32_t i=0; i<cmd.content.ARGS.ARGC; i++) {
+                write_string(fd_argv, &cmd.content.ARGS.ARGV[i]);
+            }
+            close(fd_argv);
+        }
+
+        // Ajouter la tâche en mémoire vive (RAM)
+        task_t *new_task = malloc(sizeof(task_t));
+        new_task->task_id = id;
+        new_task->task_timing = t;
+        new_task->task_command = cmd; // On récupère la structure déjà lue
+        strncpy(new_task->task_dir, task_dir, MAX);
+
+        // Agrandir le tableau des tâches
+        daemon->tasks = realloc(daemon->tasks, sizeof(task_t*) * (daemon->nbtasks + 1));
+        daemon->tasks[daemon->nbtasks] = new_task;
+        daemon->nbtasks++;
+
+        //Répondre au client (utilise rep_fd qui est déjà ouvert pour le bon pipe)
+        send_simple_reply(rep_fd, ANS_OK);
+        write_uint64_be(rep_fd, id);
+    
+        break;
+    }
+
     default:
         fprintf(stderr, "Opcode inconnu: 0x%04X\n", opcode);
         send_error_reply(rep_fd, 0); // Erreur générique

@@ -300,12 +300,14 @@ int main(int argc, char *argv[])
     uint16_t opcode = 0;
     uint64_t current_id = 0;
     int uses_id = 0;
+    int create_mode = 0;
+    int no_timing = 0;
     char *user = getenv("USER");
     if (!user)
         user = "unknown";
     snprintf(client.pipes_dir, sizeof(client.pipes_dir), DEFAULT_PIPES_DIR, user);
 
- while ((opt = getopt(argc, argv, "P:lqo:e:x:")) != -1) {
+ while ((opt = getopt(argc, argv, "P:lqo:e:x:cn")) != -1) {
     switch (opt){
         case 'P':
             strncpy(client.pipes_dir, optarg, sizeof(client.pipes_dir) - 1);
@@ -345,10 +347,62 @@ int main(int argc, char *argv[])
             uses_id = 1;
             break;
 
+        case 'c':
+            action_found = 1;
+            create_mode = 1;
+            opcode = OP_CREATE;
+            break;
+        case 'n':
+            no_timing = 1;
+            break;
+
         default:
             fprintf(stderr, "utilisez %s -l, -q, -x, -o ou -e\n", argv[0]);
             exit(EXIT_FAILURE);
         }
+    }
+
+if (connect_daemon(&client) != 0) exit(EXIT_FAILURE);
+
+    if (create_mode) {
+        if (optind >= argc) {
+            fprintf(stderr, "Erreur : Commande manquante après -c\n");
+            exit(EXIT_FAILURE);
+        }
+
+        timing t = {0, 0, 0};
+        if (!no_timing) {
+            t.MINUTES = ~0ULL; t.HOURS = ~0U; t.DAYSOFWEEK = ~0U;
+        }
+
+        command cmd;
+        cmd.TYPE = 0x5349;
+        cmd.content.ARGS.ARGC = argc - optind;
+        cmd.content.ARGS.ARGV = malloc(cmd.content.ARGS.ARGC * sizeof(string));
+        for (int i = 0; i < cmd.content.ARGS.ARGC; i++) {
+            cmd.content.ARGS.ARGV[i].LENGTH = strlen(argv[optind + i]);
+            cmd.content.ARGS.ARGV[i].DATA = (uint8_t *)strdup(argv[optind + i]);
+        }
+
+        write_uint16_be(client.request_fd, OP_CREATE);
+        write_timing(client.request_fd, &t);
+        write_command_tree(client.request_fd, &cmd);
+
+        uint16_t status;
+        if (read_uint16_be(client.reply_fd, &status) == 0 && status == ANS_OK) {
+            uint64_t new_id;
+            read_uint64_be(client.reply_fd, &new_id);
+            printf("Tâche créée avec l'ID : %lu\n", new_id);
+        }
+
+        // Libération mémoire
+        for(int i=0; i<cmd.content.ARGS.ARGC; i++) free(cmd.content.ARGS.ARGV[i].DATA);
+        free(cmd.content.ARGS.ARGV);
+    }else if (send_request(&client, opcode, uses_id ? &current_id : NULL) != 0)
+    {
+        close(client.request_fd);
+        close(client.reply_fd);
+        exit(EXIT_FAILURE);
     }
 
     if (!action_found)
@@ -357,17 +411,7 @@ int main(int argc, char *argv[])
         fprintf(stderr, "utilisez -l, -q, -x, -o ou -e\n");
         exit(EXIT_FAILURE);
     }
-    if (connect_daemon(&client) != 0)
-    {
-        exit(EXIT_FAILURE);
-    }
 
-    if (send_request(&client, opcode, uses_id ? &current_id : NULL) != 0)
-    {
-        close(client.request_fd);
-        close(client.reply_fd);
-        exit(EXIT_FAILURE);
-    }
 
     close(client.request_fd);
     close(client.reply_fd);
