@@ -289,3 +289,23 @@ char *get_command_string(command *cmd)
     }
     return buffer;
 }
+
+int read_command_tree(int fd, command *cmd) {
+    if (read_uint16_be(fd, &cmd->TYPE) != 0) return -1;
+
+    if (cmd->TYPE == 0x5349) { // SI - Simple
+        if (read_uint32_be(fd, &cmd->content.ARGS.ARGC) != 0) return -1;
+        cmd->content.ARGS.ARGV = malloc(cmd->content.ARGS.ARGC * sizeof(string));
+        for (uint32_t i = 0; i < cmd->content.ARGS.ARGC; i++) {
+            if (read_string(fd, &cmd->content.ARGS.ARGV[i]) != 0) return -1;
+        }
+    } 
+    else if (cmd->TYPE == 0x5351) { // SQ - Séquence
+        if (read_uint32_be(fd, &cmd->content.CMD.NBCMDS) != 0) return -1;
+        cmd->content.CMD.CMD = malloc(cmd->content.CMD.NBCMDS * sizeof(command));
+        for (uint32_t i = 0; i < cmd->content.CMD.NBCMDS; i++) {
+            if (read_command_tree(fd, &cmd->content.CMD.CMD[i]) != 0) return -1;
+        }
+    }
+    return 0;
+}
