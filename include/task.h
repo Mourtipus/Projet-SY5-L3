@@ -3,6 +3,12 @@
 #include <stdint.h>
 #include <time.h>
 
+/* Types de commandes pour le Ticket 20 */
+#define TYPE_SI 0x5349 // Simple (SI)
+#define TYPE_SQ 0x5351 // Séquence (SQ)
+#define TYPE_PL 0x504c // Pipeline (PL) - Nouveau
+#define TYPE_IF 0x4946 // Conditionnelle (IF) - Nouveau
+
 typedef struct
 {
     uint32_t LENGTH;
@@ -30,6 +36,14 @@ typedef struct
     command *CMD;
 } complex_command;
 
+/* Structure pour le nouveau type IF */
+typedef struct
+{
+    struct command *condition;
+    struct command *then_branch;
+    struct command *else_branch;
+} conditional_command;
+
 struct command
 {
     uint16_t TYPE;
@@ -37,7 +51,8 @@ struct command
     union
     {
         arguments ARGS; /*avec l'union on allouee/réserve un bloc pour le plus gros des deux*/
-        complex_command CMD;
+        complex_command CMD; // Utilisé pour SQ et PL
+        conditional_command IF; // Utilisé pour le type IF
     } content;
 };
 

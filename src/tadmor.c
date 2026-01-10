@@ -120,37 +120,58 @@ void print_bitmask(uint64_t val, int range)
 
 // Fonction récursive pour lire l'arbre de commande
 
-void print_command_tree(int fd, int is_root)
+int print_command_tree(int fd, int is_root)
 {
     uint16_t type;
     if (read_uint16_be(fd, &type) != 0)
-        return;
+        return 0;
 
-    if (type == 0x5351)
+
+    if (type == 0x5351 || type == 0x504C)
     {
         uint32_t nb_children;
         read_uint32_be(fd, &nb_children);
 
-        if (!is_root)
-        {
-            printf("( ");
-        }
+        if (!is_root) printf("( ");
+
+        char sep = (type == 0x5351) ? ';' : '|';
 
         for (uint32_t i = 0; i < nb_children; i++)
         {
-
             print_command_tree(fd, 0);
-
             if (i < nb_children - 1)
-            {
-                printf(" ; ");
-            }
+                printf(" %c ", sep);
         }
 
-        if (!is_root)
-        {
-            printf(" )");
+        if (!is_root) printf(" )");
+        return 0;
+    }
+    
+    else if (type == 0x4946)
+    {
+        if (!is_root) printf("( ");
+        printf("if ");
+        
+       
+        int simple = print_command_tree(fd, 0);
+        if (simple) printf(" ; "); else printf(" ");
+        
+       
+        printf("then ");
+        simple = print_command_tree(fd, 0);
+        uint8_t has_else;
+        read_uint8_be(fd, &has_else);
+        if (has_else) {
+            if (simple) printf(" ; "); else printf(" ");
+            printf("else ");
+            simple = print_command_tree(fd, 0);
         }
+        
+        if (simple) printf(" ; "); else printf(" ");
+        printf("fi");
+        
+        if (!is_root) printf(" )");
+        return 0;
     }
     else if (type == 0x5349)
     {
@@ -168,7 +189,9 @@ void print_command_tree(int fd, int is_root)
                 free(arg.DATA);
             }
         }
+        return 1;
     }
+    return 0;
 }
 
 void print_list(int fd)

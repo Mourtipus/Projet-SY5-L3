@@ -18,7 +18,6 @@ int parse_command_directory(const char *cmdpath, command *cmd)
     char filepath[MAX];
     int fd;
 
-    /* lire le type */
     sprintf(filepath, "%s/type", cmdpath);
     fd = open(filepath, O_RDONLY);
     if (fd < 0)
@@ -35,8 +34,8 @@ int parse_command_directory(const char *cmdpath, command *cmd)
     }
     close(fd);
 
-    /* SI = simple */
-    if (cmd->TYPE == 0x5349)
+ 
+    if (cmd->TYPE == TYPE_SI)
     {
         sprintf(filepath, "%s/argv", cmdpath);
         fd = open(filepath, O_RDONLY);
@@ -57,8 +56,8 @@ int parse_command_directory(const char *cmdpath, command *cmd)
         return 0;
     }
 
-    /* SQ = sequence */
-    else if (cmd->TYPE == 0x5351)
+ 
+    else if (cmd->TYPE == TYPE_SQ || cmd->TYPE == TYPE_PL)
     {
         DIR *d = opendir(cmdpath);
         if (!d)
@@ -71,7 +70,6 @@ int parse_command_directory(const char *cmdpath, command *cmd)
         char **names = NULL;
         int nb = 0;
 
-        /* récupérer les sous-dossiers numériques */
         while ((ent = readdir(d)) != NULL)
         {
             if (ent->d_type == DT_DIR &&
@@ -87,8 +85,7 @@ int parse_command_directory(const char *cmdpath, command *cmd)
                         break;
                     }
                 }
-                if (!ok)
-                    continue;
+                if (!ok) continue;
 
                 names = realloc(names, (nb + 1) * sizeof(char *));
                 names[nb] = strdup(ent->d_name);
@@ -97,6 +94,7 @@ int parse_command_directory(const char *cmdpath, command *cmd)
         }
         closedir(d);
 
+        /* Tri des noms de dossiers pour respecter l'ordre d'exécution */
         for (int i = 0; i < nb; i++)
         {
             for (int j = i + 1; j < nb; j++)
@@ -119,7 +117,6 @@ int parse_command_directory(const char *cmdpath, command *cmd)
             return -1;
         }
 
-        /* parser chaque sous-dossier */
         for (int i = 0; i < nb; i++)
         {
             char subdir[MAX];
@@ -130,15 +127,39 @@ int parse_command_directory(const char *cmdpath, command *cmd)
                 printf("erreur lecture sous commande %s\n", subdir);
                 return -1;
             }
-
             free(names[i]);
         }
         free(names);
+        return 0;
+    }
+    else if (cmd->TYPE == TYPE_IF)
+    {
+        char subdir[MAX];
+
+        cmd->content.IF.condition = malloc(sizeof(command));
+        cmd->content.IF.then_branch = malloc(sizeof(command));
+        cmd->content.IF.else_branch = NULL;
+
+        //La condition
+        sprintf(subdir, "%s/0", cmdpath);
+        if (parse_command_directory(subdir, cmd->content.IF.condition) != 0) return -1;
+
+        //La branche THEN
+        sprintf(subdir, "%s/1", cmdpath);
+        if (parse_command_directory(subdir, cmd->content.IF.then_branch) != 0) return -1;
+
+        //La branche ELSE
+        sprintf(subdir, "%s/2", cmdpath);
+        if (access(subdir, F_OK) == 0) // On vérifie si le dossier existe
+        {
+            cmd->content.IF.else_branch = malloc(sizeof(command));
+            if (parse_command_directory(subdir, cmd->content.IF.else_branch) != 0) return -1;
+        }
 
         return 0;
     }
 
-    /* inconnu */
+    /* Cas inconnu */
     printf("type de commande inconnu : 0x%X\n", cmd->TYPE);
     return -1;
 }

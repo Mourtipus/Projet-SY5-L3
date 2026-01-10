@@ -220,35 +220,28 @@ int write_arguments(int fd, const arguments *args)
     }
     return 0;
 }
-int write_command_tree(int fd, const command *cmd)
-{
 
-    if (write_uint16_be(fd, cmd->TYPE) != 0)
-        return -1;
 
-    if (cmd->TYPE == 0x5349)
-    {
-        if (write_arguments(fd, &cmd->content.ARGS) != 0)
-            return -1;
+int write_command_tree(int fd, const command *cmd) {
+    write_uint16_be(fd, cmd->TYPE);
+    if (cmd->TYPE == TYPE_SI) {
+        return write_arguments(fd, &cmd->content.ARGS);
+
+    } else if (cmd->TYPE == TYPE_SQ || cmd->TYPE == TYPE_PL) {
+
+        write_uint32_be(fd, cmd->content.CMD.NBCMDS);
+        for (uint32_t i = 0; i < cmd->content.CMD.NBCMDS; i++)
+            write_command_tree(fd, &cmd->content.CMD.CMD[i]);
+
+    } else if (cmd->TYPE == TYPE_IF) {
+
+        write_command_tree(fd, cmd->content.IF.condition);
+        write_command_tree(fd, cmd->content.IF.then_branch);
+        uint8_t has_else = (cmd->content.IF.else_branch != NULL);
+        write_uint8_be(fd, has_else);
+        if (has_else) write_command_tree(fd, cmd->content.IF.else_branch);
     }
-    else if (cmd->TYPE == 0x5351)
-    {
-        complex_command *seq = &cmd->content.CMD;
-
-        if (write_uint32_be(fd, seq->NBCMDS) != 0)
-            return -1;
-
-        for (uint32_t i = 0; i < seq->NBCMDS; i++)
-        {
-            if (write_command_tree(fd, &seq->CMD[i]) != 0)
-                return -1;
-        }
-    }
-    else
-    {
-        fprintf(stderr, "Erreur: Type de commande inconnu (0x%04X)\n", cmd->TYPE);
-        return -1;
-    }
+    
     return 0;
 }
 
@@ -293,19 +286,30 @@ char *get_command_string(command *cmd)
 int read_command_tree(int fd, command *cmd) {
     if (read_uint16_be(fd, &cmd->TYPE) != 0) return -1;
 
-    if (cmd->TYPE == 0x5349) { // SI - Simple
+    if (cmd->TYPE == TYPE_SI) {
         if (read_uint32_be(fd, &cmd->content.ARGS.ARGC) != 0) return -1;
         cmd->content.ARGS.ARGV = malloc(cmd->content.ARGS.ARGC * sizeof(string));
-        for (uint32_t i = 0; i < cmd->content.ARGS.ARGC; i++) {
+        for (uint32_t i = 0; i < cmd->content.ARGS.ARGC; i++)
             if (read_string(fd, &cmd->content.ARGS.ARGV[i]) != 0) return -1;
-        }
     } 
-    else if (cmd->TYPE == 0x5351) { // SQ - Séquence
+    else if (cmd->TYPE == TYPE_SQ || cmd->TYPE == TYPE_PL) {
         if (read_uint32_be(fd, &cmd->content.CMD.NBCMDS) != 0) return -1;
         cmd->content.CMD.CMD = malloc(cmd->content.CMD.NBCMDS * sizeof(command));
-        for (uint32_t i = 0; i < cmd->content.CMD.NBCMDS; i++) {
+        for (uint32_t i = 0; i < cmd->content.CMD.NBCMDS; i++)
             if (read_command_tree(fd, &cmd->content.CMD.CMD[i]) != 0) return -1;
-        }
+    }
+    else if (cmd->TYPE == TYPE_IF) {
+        cmd->content.IF.condition = malloc(sizeof(command));
+        read_command_tree(fd, cmd->content.IF.condition);
+        cmd->content.IF.then_branch = malloc(sizeof(command));
+        read_command_tree(fd, cmd->content.IF.then_branch);
+        
+        uint8_t has_else;
+        read_uint8_be(fd, &has_else);
+        if (has_else) {
+            cmd->content.IF.else_branch = malloc(sizeof(command));
+            read_command_tree(fd, cmd->content.IF.else_branch);
+        } else cmd->content.IF.else_branch = NULL;
     }
     return 0;
 }
