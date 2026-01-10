@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <endian.h>
 #include <time.h>
+
 #define MAX 4096
 
 //convertisseur pour utliser execvp (execvp(const char *file, char *const argv[])) (string en char**)
@@ -108,47 +109,108 @@ int execute_simple_task(task_t *task, arguments *args){
     }
 }
 
+// Fonction pour executer un pipeline (Ticket 22)
+static int execute_pipeline(task_t *task, complex_command *pl) {
+    int n = pl->NBCMDS;
+    int pipefds[2 * (n - 1)]; // Créer un tableau de tubes
+
+    for (int i = 0; i < n - 1; i++) {
+        if (pipe(pipefds + i * 2) < 0) {
+            perror("pipe");
+            return -1;
+        }
+    }
+
+    pid_t last_pid = -1;
+    for (int i = 0; i < n; i++) {
+        pid_t pid = fork();
+        if (pid < 0) {
+            perror("fork pipeline");
+            return -1;
+        }
+
+        if (pid == 0) { // Enfant du pipeline
+            // Connecter son stdin au tube de lecture précédent (sauf le premier)
+            if (i > 0) {
+                dup2(pipefds[(i - 1) * 2], STDIN_FILENO);
+            }
+            // Connecter son stdout au tube d'écriture suivant (sauf le dernier)
+            if (i < n - 1) {
+                dup2(pipefds[i * 2 + 1], STDOUT_FILENO);
+            }
+
+            // Fermer les tubes inutilisés ! (Crucial pour éviter les blocages)
+            for (int j = 0; j < 2 * (n - 1); j++) {
+                close(pipefds[j]);
+            }
+
+            task_t sub = *task;
+            sub.task_command = pl->CMD[i];
+            _exit(execute_task(&sub, 0));
+        }
+        if (i == n - 1) last_pid = pid;
+    }
+
+    // Le père ferme tous les tubes
+    for (int i = 0; i < 2 * (n - 1); i++) close(pipefds[i]);
+
+    // Le père doit attendre tous les fils
+    int status, last_exit_code = 0;
+    for (int i = 0; i < n; i++) {
+        int wstatus;
+        pid_t wpid = wait(&wstatus);
+        if (wpid == last_pid && WIFEXITED(wstatus)) {
+            last_exit_code = WEXITSTATUS(wstatus); // Le code de retour global est celui du dernier
+        }
+    }
+    return last_exit_code;
+}
+
 /*
  Fonction  qui execute des taches (Sequence ou Simple)
  Si is_root = 1 alors ca vide les logs au début, et écrit dans times-exitcodes à la fin.
  Si is_root = 0 on appel recursivement la fonction sans toucher aux fichier logs
  */
-int execute_task(task_t *task, int is_root) {
-    // Si c'est la tâche racine, on vide les fichiers stdout et stderr
-    if (is_root) {
+int execute_task(task_t *task, int is_root){
+    //  Si c'est la tâche racine, on vide les fichiers stdout et stderr pour pas se retrouver avec dans stdout la sortie standars dupliqué si la tache est executé plusieurs fois
+    if (is_root){
         Viderlogs(task);
     }
 
     int last_exit = 0;
     uint16_t type = task->task_command.TYPE;
 
- 
-    if (type == 0x5349) {
-        last_exit = execute_simple_task(task, &task->task_command.content.ARGS);
-    } 
-  
-    else if (type == 0x5351) {
+    // Si c'est une tache simple
+    if (type == TYPE_SI){
+        last_exit = execute_simple_task(task, &task->task_command.content.ARGS); // si c'est une tache simple on appelle directement la fonction execute_simple_task qui execute des tache simple
+    }
+    // si c'est une séquence de tache
+    else if (type == TYPE_SQ){
         complex_command *seq = &task->task_command.content.CMD;
-        for (uint32_t i = 0; i < seq->NBCMDS; i++) {
-            task_t temp = *task;
-            temp.task_command = seq->CMD[i];
-            last_exit = execute_task(&temp, 0); // Appel récursif sans vider les logs
-            if (last_exit == -1) break;
+
+        for (uint32_t i = 0; i < seq->NBCMDS; i++){ // on cree une sous tache pour chaque commande dans la séquence ce qui va permettre de les utiliser comme des taches (va permettre de gerer le cas ou une séquence contient une séquence)
+            task_t temp = *task;             // on copie la tache parent qui contient toute les infos
+            temp.task_command = seq->CMD[i]; // puis on remplace la commande de la tache parent par la i-eme tache de la séquence
+
+            // Appel récursif avec is_root = 0
+            // (Pour ne pas effacer stdout/stderr et ne pas logger chaque étape)
+            last_exit = execute_task(&temp, 0); // et on l'execute en appelant recursivement la fonction avec is_root = 0 , on va donc executer chaque tache de la séquence sans vider a chaque fois et on enregistre le dernier code de retour
+
+            if (last_exit == -1)
+                break;
         }
     }
-
-    else if (type == 0x504c) {
-        // On délègue à une fonction auxiliaire pour gérer les tubes
+    // Cas Pipeline (Ticket 22)
+    else if (type == TYPE_PL) {
         last_exit = execute_pipeline(task, &task->task_command.content.CMD);
     }
-    else if (type == 0x4946) {
+    // Cas Conditionnelle (Ticket 20)
+    else if (type == TYPE_IF) {
         task_t temp = *task;
-        
-        // Exécution de la condition
         temp.task_command = *task->task_command.content.IF.condition;
         int res_cond = execute_task(&temp, 0);
         
-        if (res_cond == 0) {
+        if (res_cond == 0) { // Succès Unix
             temp.task_command = *task->task_command.content.IF.then_branch;
             last_exit = execute_task(&temp, 0);
         } else if (task->task_command.content.IF.else_branch != NULL) {
@@ -156,60 +218,34 @@ int execute_task(task_t *task, int is_root) {
             last_exit = execute_task(&temp, 0);
         }
     }
-    else {
-        fprintf(stderr, "Type de commande inconnu : 0x%04X\n", type);
+    else{
+        fprintf(stderr, "Type de commande inconnu\n");
         return -1;
     }
 
-    if (last_exit == -1) return -1;
+    // Si erreur interne, on sort sans logger
+    if (last_exit == -1)
+        return -1;
 
-    // Journalisation finale si c'est la racine
-    if (is_root) {
+    // Si c'est la tâche racine, on ecrit ensuit le dernier code de retour dans times-exitcodes ainsi que l'heure a laquelle la tache a finit de s'executer
+    if (is_root){
         char log_path[MAX];
         snprintf(log_path, sizeof(log_path), "%s/times-exitcodes", task->task_dir);
+
         int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-        if (fd >= 0) {
-            time_t horaire = time(NULL);
-            uint64_t horaire_be = htobe64((uint64_t)horaire);
+        if (fd >= 0){
+            time_t horaire = time(NULL);                      // on recupere l'heure a laquel la tache s'est finie
+            uint64_t horaire_be = htobe64((uint64_t)horaire); // on converti en big endian
             uint16_t code_be = htobe16((uint16_t)last_exit);
+
             write(fd, &horaire_be, sizeof(horaire_be));
-            write(fd, &code_be, sizeof(code_be));
+            write(fd, &code_be, sizeof(code_be)); // puis on ecrit l'heure et le code de retour dans le fichier times-exitcodes
             close(fd);
-        } else {
+        }
+        else{
             perror("open times-exitcodes");
         }
     }
 
     return last_exit;
-}
-
-static int execute_pipeline(task_t *task, complex_command *pl) {
-    int n = pl->NBCMDS;
-    int pipefds[2 * (n - 1)];
-    for (int i = 0; i < n - 1; i++) {
-        if (pipe(pipefds + i * 2) < 0) return -1;
-    }
-
-    int last_pid = -1;
-    for (int i = 0; i < n; i++) {
-        pid_t pid = fork();
-        if (pid == 0) {
-            if (i > 0) dup2(pipefds[(i - 1) * 2], STDIN_FILENO);
-            if (i < n - 1) dup2(pipefds[i * 2 + 1], STDOUT_FILENO);
-            for (int j = 0; j < 2 * (n - 1); j++) close(pipefds[j]);
-
-            task_t sub = *task;
-            sub.task_command = pl->CMD[i];
-            _exit(execute_task(&sub, 0));
-        }
-        last_pid = pid;
-    }
-
-    for (int i = 0; i < 2 * (n - 1); i++) close(pipefds[i]);
-    int status, exit_code = 0;
-    for (int i = 0; i < n; i++) {
-        int res = wait(&status);
-        if (res == last_pid) exit_code = WEXITSTATUS(status);
-    }
-    return exit_code;
 }
