@@ -325,13 +325,11 @@ void handle_client_request(erraid_daemon_t *daemon)
             break;
         }
 
-        //Nettoyage physique sur le disque
         if (remove_recursive(daemon->tasks[found_idx]->task_dir) != 0) {
             send_error_reply(rep_fd, ERR_NR);
             break;
         }
 
-        //Libération propre de la mémoire (RAM)
         task_t *t_to_del = daemon->tasks[found_idx];
         if (t_to_del->task_command.TYPE == 0x5349) { // Commande simple
             for (uint32_t i = 0; i < t_to_del->task_command.content.ARGS.ARGC; i++) {
@@ -341,12 +339,11 @@ void handle_client_request(erraid_daemon_t *daemon)
         }
         free(t_to_del); //On libère la structure une seule fois
 
-        //Réorganisation du tableau
         for (uint32_t i = found_idx; i < daemon->nbtasks - 1; i++) {
             daemon->tasks[i] = daemon->tasks[i + 1];
         }
         daemon->nbtasks--;
-        //optionnel ajuste la taille alloué
+ 
         if (daemon->nbtasks > 0) {
             daemon->tasks = realloc(daemon->tasks, sizeof(task_t*) * daemon->nbtasks);
         } else {
@@ -357,15 +354,76 @@ void handle_client_request(erraid_daemon_t *daemon)
         send_simple_reply(rep_fd, ANS_OK);// 0x4f4b
         break;
     }
+    case OP_COMBINE: {
+    uint16_t type_comb;
+    uint32_t count;
+    if (read_uint16_be(req_fd, &type_comb) != 0) break;
+    if (read_uint32_be(req_fd, &count) != 0) break;
 
-    default:
-        fprintf(stderr, "Opcode inconnu: 0x%04X\n", opcode);
-        send_error_reply(rep_fd, 0); // Erreur générique
+
+    task_t **targets = malloc(count * sizeof(task_t *));
+    int all_exist = 1;
+    for (uint32_t i = 0; i < count; i++) {
+        uint64_t id;
+        read_uint64_be(req_fd, &id);
+        targets[i] = find_task_by_id(daemon, id); 
+        if (!targets[i]) all_exist = 0;
+    }
+
+    if (!all_exist) {
+        send_error_reply(rep_fd, ERR_NF);
+        free(targets);
         break;
     }
 
-    // --- ETAPE CRUCIALE 2 : FERMETURE DU TUBE DE REPONSE ---
-    // C'est ce close() qui envoie le signal EOF au client/test python.
-    // Sans lui, le test attend indéfiniment et time out.
+    uint64_t new_id = daemon->next_task_id++;
+    char new_task_path[MAX], new_cmd_path[MAX];
+    snprintf(new_task_path, MAX, "%s/tasks/%lu", daemon->dir_path, new_id);
+    snprintf(new_cmd_path, MAX, "%s/cmd", new_task_path);
+    mkdir(new_task_path, 0700);
+    mkdir(new_cmd_path, 0700);
+
+
+    for (uint32_t i = 0; i < count; i++) {
+        char old_cmd_dir[MAX], dest_sub_cmd[MAX];
+        snprintf(old_cmd_dir, MAX, "%s/cmd", targets[i]->task_dir);
+        snprintf(dest_sub_cmd, MAX, "%s/%u", new_cmd_path, i);
+
+        if (rename(old_cmd_dir, dest_sub_cmd) != 0) {
+            perror("rename combine");
+        }
+        
+
+        remove_recursive(targets[i]->task_dir); //
+    }
+
+
+    char type_file[MAX];
+    snprintf(type_file, MAX, "%s/type", new_cmd_path);
+    int fd_type = open(type_file, O_WRONLY | O_CREAT, 0600);
+    write_uint16_be(fd_type, type_comb); //
+    close(fd_type);
+
+
+    char timing_file[MAX];
+    snprintf(timing_file, MAX, "%s/timing", new_task_path);
+    timing default_t = {0, 0, 0};
+    int fd_time = open(timing_file, O_WRONLY | O_CREAT, 0600);
+    write_timing(fd_time, &default_t); //
+    close(fd_time);
+
+    load_all_tasks(daemon); 
+
+    free(targets);
+    send_simple_reply(rep_fd, ANS_OK);
+    write_uint64_be(rep_fd, new_id);
+    break;
+}
+
+    default:
+        fprintf(stderr, "Opcode inconnu: 0x%04X\n", opcode);
+        send_error_reply(rep_fd, 0);
+        break;
+    }
     close(rep_fd);
 }

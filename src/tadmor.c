@@ -325,74 +325,83 @@ int main(int argc, char *argv[])
     int uses_id = 0;
     int create_mode = 0;
     int no_timing = 0;
+
+    int combine_mode = 0;
+    uint16_t type_comb = 0;
+    uint32_t nb_ids = 0;
+    uint64_t *ids_to_combine = NULL;
+
     char *user = getenv("USER");
-    if (!user)
-        user = "unknown";
+    if (!user) user = "unknown";
     snprintf(client.pipes_dir, sizeof(client.pipes_dir), DEFAULT_PIPES_DIR, user);
 
-while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cn")) != -1){
-    switch (opt){
-        case 'P':
-            strncpy(client.pipes_dir, optarg, sizeof(client.pipes_dir) - 1);
-            client.pipes_dir[sizeof(client.pipes_dir) - 1] = '\0';
-            break;
+    while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cns:p:i:")) != -1) {
+        switch (opt) {
+            case 'P':
+                strncpy(client.pipes_dir, optarg, sizeof(client.pipes_dir) - 1);
+                client.pipes_dir[sizeof(client.pipes_dir) - 1] = '\0';
+                break;
 
-        case 'l': // LIST
-            action_found = 1;
-            opcode = OP_LIST;
-            uses_id = 0;
-            break;
+            case 'l': // LIST
+                action_found = 1; opcode = OP_LIST; uses_id = 0;
+                break;
 
-        case 'q': // TERMINATE
-            action_found = 1;
-            opcode = OP_TERMINATE;
-            uses_id = 0;
-            break;
+            case 'q': // TERMINATE
+                action_found = 1; opcode = OP_TERMINATE; uses_id = 0;
+                break;
 
-        case 'x': // TIMES_EXITCODES
-            action_found = 1;
-            opcode = OP_TIMES_EXITCODES;
-            current_id = strtoull(optarg, NULL, 10);
-            uses_id = 1;
-            break;
+            case 'x': // TIMES_EXITCODES
+                action_found = 1; opcode = OP_TIMES_EXITCODES;
+                current_id = strtoull(optarg, NULL, 10); uses_id = 1;
+                break;
 
-        case 'o': // STDOUT
-            action_found = 1;
-            opcode = OP_STDOUT;
-            current_id = strtoull(optarg, NULL, 10);
-            uses_id = 1;
-            break;
+            case 'o': // STDOUT
+                action_found = 1; opcode = OP_STDOUT;
+                current_id = strtoull(optarg, NULL, 10); uses_id = 1;
+                break;
 
-        case 'e': // STDERR
-            action_found = 1;
-            opcode = OP_STDERR;
-            current_id = strtoull(optarg, NULL, 10);
-            uses_id = 1;
-            break;
+            case 'e': // STDERR
+                action_found = 1; opcode = OP_STDERR;
+                current_id = strtoull(optarg, NULL, 10); uses_id = 1;
+                break;
 
-        case 'c': //CREATE
-            action_found = 1;
-            create_mode = 1;
-            opcode = OP_CREATE;
-            break;
-        case 'n':
-            no_timing = 1;
-            break;
+            case 'c': // CREATE Simple
+                action_found = 1; create_mode = 1; opcode = OP_CREATE;
+                break;
 
-        case 'r': // REMOVE
-            action_found = 1;
-            opcode = OP_REMOVE; // 0x524d défini dans protocole.h
-            current_id = strtoull(optarg, NULL, 10);
-            uses_id = 1;
-            break;
+            case 'n': // Tâche sans horaire
+                no_timing = 1;
+                break;
 
-        default:
-            fprintf(stderr, "utilisez %s -l, -q, -x, -o ou -e\n", argv[0]);
-            exit(EXIT_FAILURE);
+            case 'r': // REMOVE
+                action_found = 1; opcode = OP_REMOVE;
+                current_id = strtoull(optarg, NULL, 10); uses_id = 1;
+                break;
+
+            case 's': // COMBINE Séquence
+                action_found = 1; combine_mode = 1; opcode = OP_COMBINE; type_comb = TYPE_SQ;
+                break;
+
+            case 'p': // COMBINE Pipeline
+                action_found = 1; combine_mode = 1; opcode = OP_COMBINE; type_comb = TYPE_PL;
+                break;
+
+            case 'i': // COMBINE Conditionnelle
+                action_found = 1; combine_mode = 1; opcode = OP_COMBINE; type_comb = TYPE_IF;
+                break;
+
+            default:
+                fprintf(stderr, "Usage: %s [-l] [-q] [-x ID] [-o ID] [-e ID] [-r ID] [-c CMD] [-s IDs] [-p IDs] [-i IDs]\n", argv[0]);
+                exit(EXIT_FAILURE);
         }
     }
 
-if (connect_daemon(&client) != 0) exit(EXIT_FAILURE);
+    if (!action_found) {
+        fprintf(stderr, "Erreur : aucune action spécifiée.\n");
+        exit(EXIT_FAILURE);
+    }
+
+    if (connect_daemon(&client) != 0) exit(EXIT_FAILURE);
 
     if (create_mode) {
         if (optind >= argc) {
@@ -406,10 +415,10 @@ if (connect_daemon(&client) != 0) exit(EXIT_FAILURE);
         }
 
         command cmd;
-        cmd.TYPE = 0x5349;
+        cmd.TYPE = TYPE_SI;
         cmd.content.ARGS.ARGC = argc - optind;
         cmd.content.ARGS.ARGV = malloc(cmd.content.ARGS.ARGC * sizeof(string));
-        for (int i = 0; i < cmd.content.ARGS.ARGC; i++) {
+        for (int i = 0; i < (int)cmd.content.ARGS.ARGC; i++) {
             cmd.content.ARGS.ARGV[i].LENGTH = strlen(argv[optind + i]);
             cmd.content.ARGS.ARGV[i].DATA = (uint8_t *)strdup(argv[optind + i]);
         }
@@ -424,27 +433,51 @@ if (connect_daemon(&client) != 0) exit(EXIT_FAILURE);
             read_uint64_be(client.reply_fd, &new_id);
             printf("Tâche créée avec l'ID : %lu\n", new_id);
         }
-
-        // Libération mémoire
-        for(int i=0; i<cmd.content.ARGS.ARGC; i++) free(cmd.content.ARGS.ARGV[i].DATA);
+        for(int i=0; i<(int)cmd.content.ARGS.ARGC; i++) free(cmd.content.ARGS.ARGV[i].DATA);
         free(cmd.content.ARGS.ARGV);
-    }else if (send_request(&client, opcode, uses_id ? &current_id : NULL) != 0)
-    {
-        close(client.request_fd);
-        close(client.reply_fd);
-        exit(EXIT_FAILURE);
-    }
 
-    if (!action_found)
-    {
-        // si on a mis une option invalide
-        fprintf(stderr, "utilisez -l, -q, -x, -o ou -e\n");
-        exit(EXIT_FAILURE);
-    }
+    } else if (combine_mode) {
 
+        nb_ids = 1 + (argc - optind);
+        
+        if (type_comb == TYPE_IF && (nb_ids < 2 || nb_ids > 3)) {
+            fprintf(stderr, "Erreur : la combinaison conditionnelle (-i) nécessite 2 ou 3 IDs.\n");
+            exit(EXIT_FAILURE);
+        }
+
+        ids_to_combine = malloc(nb_ids * sizeof(uint64_t));
+        ids_to_combine[0] = strtoull(optarg, NULL, 10);
+        for (uint32_t i = 1; i < nb_ids; i++) {
+            ids_to_combine[i] = strtoull(argv[optind + i - 1], NULL, 10);
+        }
+
+        /* Envoi de la requête COMBINE */
+        write_uint16_be(client.request_fd, OP_COMBINE);
+        write_uint16_be(client.request_fd, type_comb);
+        write_uint32_be(client.request_fd, nb_ids);
+        for (uint32_t i = 0; i < nb_ids; i++) {
+            write_uint64_be(client.request_fd, ids_to_combine[i]);
+        }
+
+        uint16_t status;
+        if (read_uint16_be(client.reply_fd, &status) == 0 && status == ANS_OK) {
+            uint64_t new_id;
+            read_uint64_be(client.reply_fd, &new_id);
+            printf("Nouvelle tâche combinée créée avec l'ID : %lu\n", new_id);
+        } else {
+            fprintf(stderr, "Erreur serveur lors de la combinaison.\n");
+        }
+        free(ids_to_combine);
+
+    } else {
+        if (send_request(&client, opcode, uses_id ? &current_id : NULL) != 0) {
+            close(client.request_fd);
+            close(client.reply_fd);
+            exit(EXIT_FAILURE);
+        }
+    }
 
     close(client.request_fd);
     close(client.reply_fd);
-
     return 0;
 }
