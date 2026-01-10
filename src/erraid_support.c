@@ -11,6 +11,29 @@
 #include <errno.h>
 #define MAX 4096
 
+static int remove_recursive(const char *path) {
+    struct stat st;
+    if (stat(path, &st) != 0) return -1;
+
+    if (S_ISDIR(st.st_mode)) {
+        DIR *d = opendir(path);
+        if (!d) return -1;
+
+        struct dirent *de;
+        while ((de = readdir(d)) != NULL) {
+            if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
+                continue;
+
+            char sub_path[MAX];
+            snprintf(sub_path, MAX, "%s/%s", path, de->d_name);
+            remove_recursive(sub_path); // Appel récursif pour les sous-dossiers (comme cmd/)
+        }
+        closedir(d);
+        return rmdir(path);
+    } else {
+        return unlink(path); // Supprime un fichier (timing, stdout, etc.)
+    }
+}
 static void send_simple_reply(int fd, uint16_t status)
 {
     if (write_uint16_be(fd, status) != 0)
@@ -282,6 +305,56 @@ void handle_client_request(erraid_daemon_t *daemon)
         send_simple_reply(rep_fd, ANS_OK);
         write_uint64_be(rep_fd, id);
     
+        break;
+    }
+
+    case OP_REMOVE: {
+        uint64_t id_to_del;
+        if (read_uint64_be(req_fd, &id_to_del) != 0) break;
+
+        int found_idx = -1;
+        for (uint32_t i = 0; i < daemon->nbtasks; i++) {
+            if (daemon->tasks[i]->task_id == id_to_del) {
+                found_idx = i;
+                break;
+            }
+        }
+
+        if (found_idx == -1) {
+            send_error_reply(rep_fd, ERR_NF);//task not found
+            break;
+        }
+
+        //Nettoyage physique sur le disque
+        if (remove_recursive(daemon->tasks[found_idx]->task_dir) != 0) {
+            send_error_reply(rep_fd, ERR_NR);
+            break;
+        }
+
+        //Libération propre de la mémoire (RAM)
+        task_t *t_to_del = daemon->tasks[found_idx];
+        if (t_to_del->task_command.TYPE == 0x5349) { // Commande simple
+            for (uint32_t i = 0; i < t_to_del->task_command.content.ARGS.ARGC; i++) {
+                free(t_to_del->task_command.content.ARGS.ARGV[i].DATA);
+            }
+            free(t_to_del->task_command.content.ARGS.ARGV);
+        }
+        free(t_to_del); //On libère la structure une seule fois
+
+        //Réorganisation du tableau
+        for (uint32_t i = found_idx; i < daemon->nbtasks - 1; i++) {
+            daemon->tasks[i] = daemon->tasks[i + 1];
+        }
+        daemon->nbtasks--;
+        //optionnel ajuste la taille alloué
+        if (daemon->nbtasks > 0) {
+            daemon->tasks = realloc(daemon->tasks, sizeof(task_t*) * daemon->nbtasks);
+        } else {
+            free(daemon->tasks);
+            daemon->tasks = NULL;
+        }
+
+        send_simple_reply(rep_fd, ANS_OK);// 0x4f4b
         break;
     }
 

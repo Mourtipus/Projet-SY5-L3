@@ -307,7 +307,7 @@ int main(int argc, char *argv[])
         user = "unknown";
     snprintf(client.pipes_dir, sizeof(client.pipes_dir), DEFAULT_PIPES_DIR, user);
 
- while ((opt = getopt(argc, argv, "P:lqo:e:x:cn")) != -1) {
+while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cn")) != -1){
     switch (opt){
         case 'P':
             strncpy(client.pipes_dir, optarg, sizeof(client.pipes_dir) - 1);
@@ -347,13 +347,20 @@ int main(int argc, char *argv[])
             uses_id = 1;
             break;
 
-        case 'c':
+        case 'c': //CREATE
             action_found = 1;
             create_mode = 1;
             opcode = OP_CREATE;
             break;
         case 'n':
             no_timing = 1;
+            break;
+
+        case 'r': // REMOVE
+            action_found = 1;
+            opcode = OP_REMOVE; // 0x524d défini dans protocole.h
+            current_id = strtoull(optarg, NULL, 10);
+            uses_id = 1;
             break;
 
         default:
