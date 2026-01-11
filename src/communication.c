@@ -18,6 +18,14 @@ int setup_pipes(erraid_daemon_t *daemon)
         return -1;
     }
 
+    char tasks_path[MAX];
+    snprintf(tasks_path, sizeof(tasks_path), "%s/tasks", daemon->dir_path);
+    if (mkdir(tasks_path, S_IRWXU) == -1 && errno != EEXIST)
+    {
+        perror("mkdir tasks directory");
+        return -1;
+    }
+
     // 2) créer le répertoire pipes/
     if (mkdir(daemon->pipes_dir_path, S_IRWXU) == -1 && errno != EEXIST)
     {
