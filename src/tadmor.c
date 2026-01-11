@@ -296,6 +296,10 @@ int main(int argc, char *argv[])
     uint32_t nb_ids = 0;
     uint64_t *ids_to_combine = NULL;
 
+    // --- CORRECTION 1 : Variable pour sauvegarder l'argument ---
+    char *saved_optarg = NULL;
+    // -----------------------------------------------------------
+
     char *user = getenv("USER");
     if (!user)
         user = "unknown";
@@ -351,24 +355,31 @@ int main(int argc, char *argv[])
             current_id = strtoull(optarg, NULL, 10);
             uses_id = 1;
             break;
+
+        // --- CORRECTION 2 : On sauvegarde optarg pour plus tard ---
         case 's':
             action_found = 1;
             combine_mode = 1;
             opcode = OP_COMBINE;
             type_comb = TYPE_SQ;
+            saved_optarg = optarg;
             break;
         case 'p':
             action_found = 1;
             combine_mode = 1;
             opcode = OP_COMBINE;
             type_comb = TYPE_PL;
+            saved_optarg = optarg;
             break;
         case 'i':
             action_found = 1;
             combine_mode = 1;
             opcode = OP_COMBINE;
             type_comb = TYPE_IF;
+            saved_optarg = optarg;
             break;
+            // ----------------------------------------------------------
+
         default:
             fprintf(stderr, "Usage incorrect\n");
             exit(EXIT_FAILURE);
@@ -383,9 +394,9 @@ int main(int argc, char *argv[])
     if (connect_daemon(&client) != 0)
         exit(EXIT_FAILURE);
 
-    // Logique CREATE et COMBINE : On écrit D'ABORD, puis on ouvre le pipe réponse
     if (create_mode)
     {
+        // ... (Ton code CREATE existant reste inchangé ici) ...
         if (optind >= argc)
         {
             fprintf(stderr, "Commande manquante\n");
@@ -408,25 +419,31 @@ int main(int argc, char *argv[])
             cmd.content.ARGS.ARGV[i].LENGTH = strlen(argv[optind + i]);
             cmd.content.ARGS.ARGV[i].DATA = (uint8_t *)strdup(argv[optind + i]);
         }
-
-        // 1. Envoi
         write_uint16_be(client.request_fd, OP_CREATE);
         write_timing(client.request_fd, &t);
         write_command_tree(client.request_fd, &cmd);
-
-        // 2. Ouverture réponse
-        open_reply_pipe(&client);
-
-        // 3. Lecture réponse
-        uint16_t status;
-        if (read_uint16_be(client.reply_fd, &status) == 0 && status == ANS_OK)
+        if (open_reply_pipe(&client) == 0)
         {
-            uint64_t new_id;
-            read_uint64_be(client.reply_fd, &new_id);
-            printf("%lu\n", new_id); // Format minimaliste demandé souvent
+            uint16_t status;
+            if (read_uint16_be(client.reply_fd, &status) == 0)
+            {
+                if (status == ANS_OK)
+                {
+                    uint64_t new_id;
+                    read_uint64_be(client.reply_fd, &new_id);
+                    printf("%lu\n", new_id);
+                }
+                else
+                {
+                    uint16_t err;
+                    read_uint16_be(client.reply_fd, &err);
+                    fprintf(stderr, "Erreur create 0x%X\n", err);
+                    close(client.reply_fd);
+                    exit(EXIT_FAILURE);
+                }
+            }
+            close(client.reply_fd);
         }
-        close(client.reply_fd);
-
         for (int i = 0; i < (int)cmd.content.ARGS.ARGC; i++)
             free(cmd.content.ARGS.ARGV[i].DATA);
         free(cmd.content.ARGS.ARGV);
@@ -440,39 +457,53 @@ int main(int argc, char *argv[])
             exit(EXIT_FAILURE);
         }
 
+        // --- CORRECTION 3 : Utiliser saved_optarg au lieu de optarg ---
+        if (saved_optarg == NULL)
+        {
+            fprintf(stderr, "Erreur interne: argument perdu\n");
+            exit(EXIT_FAILURE);
+        }
+
         ids_to_combine = malloc(nb_ids * sizeof(uint64_t));
-        ids_to_combine[0] = strtoull(optarg, NULL, 10);
+        ids_to_combine[0] = strtoull(saved_optarg, NULL, 10); // ICI c'était le crash
+        // --------------------------------------------------------------
+
         for (uint32_t i = 1; i < nb_ids; i++)
             ids_to_combine[i] = strtoull(argv[optind + i - 1], NULL, 10);
 
-        // 1. Envoi
         write_uint16_be(client.request_fd, OP_COMBINE);
         write_uint16_be(client.request_fd, type_comb);
         write_uint32_be(client.request_fd, nb_ids);
         for (uint32_t i = 0; i < nb_ids; i++)
             write_uint64_be(client.request_fd, ids_to_combine[i]);
 
-        // 2. Ouverture réponse
-        open_reply_pipe(&client);
-
-        // 3. Lecture réponse
-        uint16_t status;
-        if (read_uint16_be(client.reply_fd, &status) == 0 && status == ANS_OK)
+        if (open_reply_pipe(&client) == 0)
         {
-            uint64_t new_id;
-            read_uint64_be(client.reply_fd, &new_id);
-            printf("%lu\n", new_id);
+            uint16_t status;
+            if (read_uint16_be(client.reply_fd, &status) == 0)
+            {
+                if (status == ANS_OK)
+                {
+                    uint64_t new_id;
+                    read_uint64_be(client.reply_fd, &new_id);
+                    printf("%lu\n", new_id);
+                }
+                else
+                {
+                    uint16_t err;
+                    read_uint16_be(client.reply_fd, &err);
+                    fprintf(stderr, "Erreur combine 0x%X\n", err);
+                    close(client.reply_fd);
+                    free(ids_to_combine);
+                    exit(EXIT_FAILURE);
+                }
+            }
+            close(client.reply_fd);
         }
-        else
-        {
-            fprintf(stderr, "Erreur serveur combine\n");
-        }
-        close(client.reply_fd);
         free(ids_to_combine);
     }
     else
     {
-        // Les autres commandes (LIST, etc.) utilisent send_request qui est déjà corrigé
         if (send_request(&client, opcode, uses_id ? &current_id : NULL) != 0)
         {
             close(client.request_fd);
