@@ -437,7 +437,7 @@ void handle_client_request(erraid_daemon_t *daemon)
         timing default_t;
         default_t.MINUTES = ~0ULL;
         default_t.HOURS = ~0U;
-        default_t.DAYSOFWEEK = ~0U
+        default_t.DAYSOFWEEK = ~0U;
         int fd_time = open(timing_file, O_WRONLY | O_CREAT, 0600);
         write_timing(fd_time, &default_t); //
         close(fd_time);
