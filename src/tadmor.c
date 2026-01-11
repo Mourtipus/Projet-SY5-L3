@@ -325,16 +325,16 @@ int main(int argc, char *argv[])
     char *hour_arg = NULL;
     char *day_arg = NULL;
     char *min_arg = NULL;
-    // --- CORRECTION 1 : Variable pour sauvegarder l'argument ---
-    char *saved_optarg = NULL;
-    // -----------------------------------------------------------
+
+    // PLUS BESOIN DE saved_optarg !
 
     char *user = getenv("USER");
     if (!user)
         user = "unknown";
     snprintf(client.pipes_dir, sizeof(client.pipes_dir), DEFAULT_PIPES_DIR, user);
 
-    while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cns:p:i:m:d:H:")) != -1)
+    // Getopt : pas de deux-points apres s, p, i
+    while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cnspim:d:H:")) != -1)
     {
         switch (opt)
         {
@@ -385,28 +385,26 @@ int main(int argc, char *argv[])
             uses_id = 1;
             break;
 
-        // --- CORRECTION 2 : On sauvegarde optarg pour plus tard ---
+        // Ici, on active juste le mode, on ne lit rien
         case 's':
             action_found = 1;
             combine_mode = 1;
             opcode = OP_COMBINE;
             type_comb = TYPE_SQ;
-            saved_optarg = optarg;
             break;
         case 'p':
             action_found = 1;
             combine_mode = 1;
             opcode = OP_COMBINE;
             type_comb = TYPE_PL;
-            saved_optarg = optarg;
             break;
         case 'i':
             action_found = 1;
             combine_mode = 1;
             opcode = OP_COMBINE;
             type_comb = TYPE_IF;
-            saved_optarg = optarg;
             break;
+
         case 'm':
             min_arg = optarg;
             break;
@@ -416,8 +414,6 @@ int main(int argc, char *argv[])
         case 'd':
             day_arg = optarg;
             break;
-
-            // ----------------------------------------------------------
 
         default:
             fprintf(stderr, "Usage incorrect\n");
@@ -435,7 +431,7 @@ int main(int argc, char *argv[])
 
     if (create_mode)
     {
-        // ... (Ton code CREATE existant reste inchangé ici) ...
+        // ... (Ce bloc reste identique à ton code) ...
         if (optind >= argc)
         {
             fprintf(stderr, "Commande manquante\n");
@@ -447,13 +443,11 @@ int main(int argc, char *argv[])
             t.MINUTES = ~0ULL;
             t.HOURS = ~0U;
             t.DAYSOFWEEK = ~0U;
-            if (min_arg != NULL)
-            {
+            if (min_arg)
                 t.MINUTES = parse_range_to_mask(min_arg, 60);
-            }
-            if (hour_arg != NULL)
+            if (hour_arg)
                 t.HOURS = (uint32_t)parse_range_to_mask(hour_arg, 24);
-            if (day_arg != NULL)
+            if (day_arg)
                 t.DAYSOFWEEK = (uint8_t)parse_range_to_mask(day_arg, 7);
         }
 
@@ -497,26 +491,29 @@ int main(int argc, char *argv[])
     }
     else if (combine_mode)
     {
-        nb_ids = 1 + (argc - optind);
+        // --- BLOC CORRIGÉ ---
+        // On récupère TOUS les arguments restants
+        nb_ids = argc - optind;
+
         if (type_comb == TYPE_IF && (nb_ids < 2 || nb_ids > 3))
         {
             fprintf(stderr, "Erreur IF args\n");
             exit(EXIT_FAILURE);
         }
-
-        // --- CORRECTION 3 : Utiliser saved_optarg au lieu de optarg ---
-        if (saved_optarg == NULL)
+        if (nb_ids < 2)
         {
-            fprintf(stderr, "Erreur interne: argument perdu\n");
+            fprintf(stderr, "Erreur: Il faut au moins 2 IDs\n");
             exit(EXIT_FAILURE);
         }
 
         ids_to_combine = malloc(nb_ids * sizeof(uint64_t));
-        ids_to_combine[0] = strtoull(saved_optarg, NULL, 10); // ICI c'était le crash
-        // --------------------------------------------------------------
 
-        for (uint32_t i = 1; i < nb_ids; i++)
-            ids_to_combine[i] = strtoull(argv[optind + i - 1], NULL, 10);
+        // On boucle sur argv à partir de optind
+        for (uint32_t i = 0; i < nb_ids; i++)
+        {
+            ids_to_combine[i] = strtoull(argv[optind + i], NULL, 10);
+        }
+        // --------------------
 
         write_uint16_be(client.request_fd, OP_COMBINE);
         write_uint16_be(client.request_fd, type_comb);

@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <dirent.h>
+#include <time.h>
 #define MAX 4096
 
 static int remove_recursive(const char *path)
@@ -307,6 +308,7 @@ void handle_client_request(erraid_daemon_t *daemon)
         new_task->task_timing = t;
         new_task->task_command = cmd; // On récupère la structure déjà lue
         snprintf(new_task->task_dir, sizeof(new_task->task_dir), "%s", task_dir);
+        new_task->last_run_minute = time(NULL) / 60;
 
         // Agrandir le tableau des tâches
         daemon->tasks = realloc(daemon->tasks, sizeof(task_t *) * (daemon->nbtasks + 1));
@@ -443,7 +445,11 @@ void handle_client_request(erraid_daemon_t *daemon)
         close(fd_time);
 
         load_all_tasks(daemon);
-
+        task_t *t_new = find_task_by_id(daemon, new_id);
+        if (t_new)
+        {
+            t_new->last_run_minute = time(NULL) / 60;
+        }
         free(targets);
         send_simple_reply(rep_fd, ANS_OK);
         write_uint64_be(rep_fd, new_id);
