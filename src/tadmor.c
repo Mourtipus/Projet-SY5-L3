@@ -427,6 +427,10 @@ int main(int argc, char *argv[])
         if (min_arg != NULL) {
             t.MINUTES = parse_range_to_mask(min_arg, 60);
         }
+        if (hour_arg != NULL) 
+            t.HOURS = (uint32_t)parse_range_to_mask(hour_arg, 24);
+        if (day_arg != NULL) 
+            t.DAYSOFWEEK = (uint8_t)parse_range_to_mask(day_arg, 7);
         }
 
         command cmd;
