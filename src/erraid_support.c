@@ -382,6 +382,9 @@ void handle_client_request(erraid_daemon_t *daemon)
     }
     case OP_COMBINE:
     {
+        timing t;
+        if (read_timing(req_fd, &t) != 0)
+            break;
         uint16_t type_comb;
         uint32_t count;
         if (read_uint16_be(req_fd, &type_comb) != 0)
@@ -436,12 +439,8 @@ void handle_client_request(erraid_daemon_t *daemon)
 
         char timing_file[MAX];
         snprintf(timing_file, MAX, "%s/timing", new_task_path);
-        timing default_t;
-        default_t.MINUTES = ~0ULL;
-        default_t.HOURS = ~0U;
-        default_t.DAYSOFWEEK = ~0U;
         int fd_time = open(timing_file, O_WRONLY | O_CREAT, 0600);
-        write_timing(fd_time, &default_t); //
+        write_timing(fd_time, &t); // On utilise 't' lu au début
         close(fd_time);
 
         load_all_tasks(daemon);

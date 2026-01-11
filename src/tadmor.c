@@ -103,7 +103,6 @@ void print_bitmask(uint64_t val, int range)
     printf(" ");
 }
 
-// ... (Gardez print_command_tree et print_list que vous aviez corrigés) ...
 int print_command_tree(int fd, int is_root)
 {
     uint16_t type;
@@ -111,7 +110,8 @@ int print_command_tree(int fd, int is_root)
         return 0;
 
     if (type == 0x5349)
-    { // SI
+    { // SI (Tâche simple)
+        // Pas de parenthèses pour une commande simple (ex: echo coucou)
         uint32_t nb_args;
         read_uint32_be(fd, &nb_args);
         for (uint32_t i = 0; i < nb_args; i++)
@@ -128,26 +128,30 @@ int print_command_tree(int fd, int is_root)
         return 1;
     }
     else if (type == 0x5351 || type == 0x504C)
-    { // SQ/PL
+    { // SQ (Séquence) ou PL (Pipeline)
         uint32_t nb_children;
         read_uint32_be(fd, &nb_children);
-        if (!is_root)
-            printf("( ");
+
+        // CORRECTION : On affiche TOUJOURS les parenthèses pour les groupes
+        printf("( ");
+
         char sep = (type == 0x5351) ? ';' : '|';
         for (uint32_t i = 0; i < nb_children; i++)
         {
-            print_command_tree(fd, 0);
+            print_command_tree(fd, 0); // Les enfants ne sont pas racines
             if (i < nb_children - 1)
                 printf(" %c ", sep);
         }
-        if (!is_root)
-            printf(" )");
+
+        printf(" )");
         return 0;
     }
     else if (type == 0x4946)
     { // IF
-        if (!is_root)
-            printf("( ");
+
+        // CORRECTION : On affiche TOUJOURS les parenthèses pour le IF
+        printf("( ");
+
         printf("if ");
         int simple_cond = print_command_tree(fd, 0);
         if (simple_cond)
@@ -179,8 +183,8 @@ int print_command_tree(int fd, int is_root)
                 printf(" ");
         }
         printf("fi");
-        if (!is_root)
-            printf(" )");
+
+        printf(" )");
         return 0;
     }
     return 0;
@@ -491,8 +495,6 @@ int main(int argc, char *argv[])
     }
     else if (combine_mode)
     {
-        // --- BLOC CORRIGÉ ---
-        // On récupère TOUS les arguments restants
         nb_ids = argc - optind;
 
         if (type_comb == TYPE_IF && (nb_ids < 2 || nb_ids > 3))
@@ -506,6 +508,20 @@ int main(int argc, char *argv[])
             exit(EXIT_FAILURE);
         }
 
+        timing t = {0, 0, 0};
+        if (!no_timing)
+        {
+            t.MINUTES = ~0ULL;
+            t.HOURS = ~0U;
+            t.DAYSOFWEEK = ~0U;
+            if (min_arg)
+                t.MINUTES = parse_range_to_mask(min_arg, 60);
+            if (hour_arg)
+                t.HOURS = (uint32_t)parse_range_to_mask(hour_arg, 24);
+            if (day_arg)
+                t.DAYSOFWEEK = (uint8_t)parse_range_to_mask(day_arg, 7);
+        }
+
         ids_to_combine = malloc(nb_ids * sizeof(uint64_t));
 
         // On boucle sur argv à partir de optind
@@ -513,9 +529,9 @@ int main(int argc, char *argv[])
         {
             ids_to_combine[i] = strtoull(argv[optind + i], NULL, 10);
         }
-        // --------------------
 
         write_uint16_be(client.request_fd, OP_COMBINE);
+        write_timing(client.request_fd, &t);
         write_uint16_be(client.request_fd, type_comb);
         write_uint32_be(client.request_fd, nb_ids);
         for (uint32_t i = 0; i < nb_ids; i++)
