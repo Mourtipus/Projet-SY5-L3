@@ -12,7 +12,7 @@ int read_uint64_be(int fd, uint64_t *value);
 int read_string(int fd, string *out_string);
 int read_timing(int fd, timing *out_timing);
 int read_arguments(int fd, arguments *out_arguments);
-
+int read_command_tree(int fd, command *cmd);
 int write_uint8_be(int fd, uint8_t value);
 int write_uint16_be(int fd, uint16_t value);
 int write_uint32_be(int fd, uint32_t value);
