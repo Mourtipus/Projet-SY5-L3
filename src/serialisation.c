@@ -60,26 +60,44 @@ int read_uint64_be(int fd, uint64_t *value)
 }
 
 int read_string(int fd, string *out_string)
-{ // lit un string
+{
     if (read_uint32_be(fd, &out_string->LENGTH) == -1)
-    { // lit en 32 bit BE
+        return -1;
+
+    // Limite augmentée à 10 Mo pour être large
+    if (out_string->LENGTH > 10 * 1024 * 1024)
+    {
+        out_string->DATA = NULL;
         return -1;
     }
+
     if (out_string->LENGTH == 0)
-    { // Si longueur nulle rien a alloué
+    {
         out_string->DATA = NULL;
         return 0;
     }
-    out_string->DATA = (uint8_t *)malloc(out_string->LENGTH + 1);
-    if (out_string->DATA == NULL)
-        return -1;
 
-    if (read(fd, out_string->DATA, out_string->LENGTH) != out_string->LENGTH)
+    out_string->DATA = (uint8_t *)calloc(1, out_string->LENGTH + 8);
+    if (out_string->DATA == NULL)
     {
-        free(out_string->DATA); // free en cas d'erreur
-        out_string->DATA = NULL;
+        perror("calloc string");
         return -1;
     }
+
+    // --- CORRECTION MAJEURE : Boucle de lecture ---
+    size_t total_lu = 0;
+    while (total_lu < out_string->LENGTH)
+    {
+        ssize_t lu = read(fd, out_string->DATA + total_lu, out_string->LENGTH - total_lu);
+        if (lu <= 0)
+        { // Erreur (-1) ou Fin de fichier prématurée (0)
+            free(out_string->DATA);
+            out_string->DATA = NULL;
+            return -1;
+        }
+        total_lu += lu;
+    }
+    // ---------------------------------------------
 
     out_string->DATA[out_string->LENGTH] = '\0';
     return 0;

@@ -272,6 +272,9 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
             fprintf(stderr, "Erreur: exécution/fichier\n");
         else
             fprintf(stderr, "Erreur serveur 0x%04X\n", err_code);
+
+        close(client->reply_fd);
+        return 1;
     }
 
     close(client->reply_fd);
