@@ -281,18 +281,24 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
     return 0;
 }
 
-uint64_t parse_range_to_mask(char *str, int max_range) { //transforme une chaine en bits uint64_t
+uint64_t parse_range_to_mask(char *str, int max_range)
+{ // transforme une chaine en bits uint64_t
     uint64_t mask = 0;
     char *copy = strdup(str);
     char *token = strtok(copy, ",");
-    while (token) {
-        if (strchr(token, '-')) {
+    while (token)
+    {
+        if (strchr(token, '-'))
+        {
             int start, end;
-            if (sscanf(token, "%d-%d", &start, &end) == 2) {
+            if (sscanf(token, "%d-%d", &start, &end) == 2)
+            {
                 for (int i = start; i <= end && i < max_range; i++)
                     mask |= (1ULL << i);
             }
-        } else {
+        }
+        else
+        {
             int val = atoi(token);
             if (val >= 0 && val < max_range)
                 mask |= (1ULL << val);
@@ -315,6 +321,8 @@ int main(int argc, char *argv[])
     int no_timing = 0;
     int combine_mode = 0;
     char *min_arg = NULL;
+    char *hour_arg = NULL;
+    char *day_arg = NULL;
     uint16_t type_comb = 0;
     uint32_t nb_ids = 0;
     uint64_t *ids_to_combine = NULL;
@@ -324,7 +332,7 @@ int main(int argc, char *argv[])
         user = "unknown";
     snprintf(client.pipes_dir, sizeof(client.pipes_dir), DEFAULT_PIPES_DIR, user);
 
-    while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cns:p:i:")) != -1)
+    while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cns:p:i:m:d:H:")) != -1)
     {
         switch (opt)
         {
@@ -395,6 +403,12 @@ int main(int argc, char *argv[])
         case 'm':
             min_arg = optarg;
             break;
+        case 'H':
+            hour_arg = optarg;
+            break;
+        case 'd':
+            day_arg = optarg;
+            break;
         default:
             fprintf(stderr, "Usage incorrect\n");
             exit(EXIT_FAILURE);
@@ -424,13 +438,14 @@ int main(int argc, char *argv[])
             t.HOURS = ~0U;
             t.DAYSOFWEEK = ~0U;
             // Si -m est précisé, on écrase les minutes par défaut
-        if (min_arg != NULL) {
-            t.MINUTES = parse_range_to_mask(min_arg, 60);
-        }
-        if (hour_arg != NULL) 
-            t.HOURS = (uint32_t)parse_range_to_mask(hour_arg, 24);
-        if (day_arg != NULL) 
-            t.DAYSOFWEEK = (uint8_t)parse_range_to_mask(day_arg, 7);
+            if (min_arg != NULL)
+            {
+                t.MINUTES = parse_range_to_mask(min_arg, 60);
+            }
+            if (hour_arg != NULL)
+                t.HOURS = (uint32_t)parse_range_to_mask(hour_arg, 24);
+            if (day_arg != NULL)
+                t.DAYSOFWEEK = (uint8_t)parse_range_to_mask(day_arg, 7);
         }
 
         command cmd;
