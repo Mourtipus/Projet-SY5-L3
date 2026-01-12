@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -Iinclude -g
+CFLAGS = -Wall -Wextra -Iinclude -g -Wno-format-truncation
 
 SRCS_ERR = src/erraid.c src/analyzer.c src/serialisation.c src/calendar.c src/executor.c src/erraid_support.c src/communication.c
 SRCS_TAD = src/tadmor.c src/serialisation.c
