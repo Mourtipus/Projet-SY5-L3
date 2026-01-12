@@ -12,39 +12,32 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 
-static void run_daemon(erraid_daemon_t *daemon)
-{
+static void run_daemon(erraid_daemon_t *daemon){
     daemon->is_running = 1;
     time_t now = time(NULL);
     time_t current_minute = now / 60;
 
-    for (uint32_t i = 0; i < daemon->nbtasks; i++)
-    {
+    for (uint32_t i = 0; i < daemon->nbtasks; i++){
         daemon->tasks[i]->last_run_minute = current_minute;
     }
 
-    while (daemon->is_running)
-    {
+    while (daemon->is_running){
         now = time(NULL);
         current_minute = now / 60;
 
-        for (uint32_t i = 0; i < daemon->nbtasks; i++)
-        {
+        for (uint32_t i = 0; i < daemon->nbtasks; i++){
             task_t *t = daemon->tasks[i];
 
             if (t->last_run_minute == current_minute)
                 continue;
 
-            if (correct_time(&t->task_timing))
-            {
+            if (correct_time(&t->task_timing)){
 
                 pid_t pid = fork();
-                if (pid == -1)
-                {
+                if (pid == -1){
                     perror("fork (scheduler)");
                 }
-                else if (pid == 0)
-                {
+                else if (pid == 0){
                     execute_task(t, 1);
                     _exit(0);
                 }
@@ -68,23 +61,19 @@ static void run_daemon(erraid_daemon_t *daemon)
     }
 }
 
-void daemonize()
-{
+void daemonize(){
     pid_t pid = fork();
 
-    if (pid < 0)
-    {
+    if (pid < 0){
         perror("fork");
         exit(EXIT_FAILURE);
     }
 
-    if (pid > 0)
-    {
+    if (pid > 0){
         exit(EXIT_SUCCESS);
     }
 
-    if (setsid() < 0)
-    {
+    if (setsid() < 0){
         perror("setsid");
         exit(EXIT_FAILURE);
     }
@@ -92,8 +81,7 @@ void daemonize()
     chdir("/");
 
     int fd = open("/dev/null", O_RDWR);
-    if (fd != -1)
-    {
+    if (fd != -1){
         dup2(fd, STDIN_FILENO);
         dup2(fd, STDOUT_FILENO);
         dup2(fd, STDERR_FILENO);
@@ -104,13 +92,11 @@ void daemonize()
     umask(0);
 }
 
-int main(int argc, char *argv[])
-{
+int main(int argc, char *argv[]){
     int foreground = 0;
 
     erraid_daemon_t *daemon = calloc(1, sizeof(erraid_daemon_t));
-    if (!daemon)
-    {
+    if (!daemon){
         perror("calloc daemon");
         return 1;
     }
@@ -122,10 +108,8 @@ int main(int argc, char *argv[])
     snprintf(daemon->pipes_dir_path, sizeof(daemon->pipes_dir_path), "%s/pipes", daemon->dir_path); // creation dossier pipes
 
     int opt;
-    while ((opt = getopt(argc, argv, "R:P:Fq")) != -1)
-    {
-        switch (opt)
-        {
+    while ((opt = getopt(argc, argv, "R:P:Fq")) != -1){
+        switch (opt){
         case 'R':
             strncpy(daemon->dir_path, optarg, sizeof(daemon->dir_path) - 1);
             daemon->dir_path[sizeof(daemon->dir_path) - 1] = '\0';
@@ -149,22 +133,19 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (!foreground)
-    {
+    if (!foreground){
         daemonize();
     }
 
     // initialisation des pipes
-    if (setup_pipes(daemon) != 0)
-    {
+    if (setup_pipes(daemon) != 0){
         fprintf(stderr, "Erreur initialisation pipes.\n");
         free(daemon);
         return 1;
     }
 
     // on charge chaque tache avant de lancer le demon
-    if (load_all_tasks(daemon) != 0)
-    {
+    if (load_all_tasks(daemon) != 0){
         fprintf(stderr, "[erraid] Erreur critique lors du chargement.\n");
         free(daemon);
         return 1;

@@ -7,8 +7,7 @@
 #include "task.h"
 #include <stdint.h>
 
-int read_uint8_be(int fd, uint8_t *value)
-{
+int read_uint8_be(int fd, uint8_t *value){
     uint8_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
     if (res != sizeof(tmp))
@@ -20,8 +19,7 @@ int read_uint8_be(int fd, uint8_t *value)
     return 0;
 }
 
-int read_uint16_be(int fd, uint16_t *value)
-{ // lit entier 16 entier Big Endian
+int read_uint16_be(int fd, uint16_t *value){ // lit entier 16 entier Big Endian
     uint16_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
     if (res != sizeof(tmp))
@@ -33,8 +31,7 @@ int read_uint16_be(int fd, uint16_t *value)
     return 0;
 }
 
-int read_uint32_be(int fd, uint32_t *value)
-{ // lit entier 32 entier Big Endian
+int read_uint32_be(int fd, uint32_t *value){ // lit entier 32 entier Big Endian
     uint32_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
     if (res != sizeof(tmp))
@@ -46,8 +43,7 @@ int read_uint32_be(int fd, uint32_t *value)
     return 0;
 }
 
-int read_uint64_be(int fd, uint64_t *value)
-{ // lit entier 64 entier Big Endian
+int read_uint64_be(int fd, uint64_t *value){ // lit entier 64 entier Big Endian
     uint64_t tmp;
     ssize_t res = read(fd, &tmp, sizeof(tmp));
     if (res != sizeof(tmp))
@@ -59,36 +55,30 @@ int read_uint64_be(int fd, uint64_t *value)
     return 0;
 }
 
-int read_string(int fd, string *out_string)
-{
+int read_string(int fd, string *out_string){
     if (read_uint32_be(fd, &out_string->LENGTH) == -1)
         return -1;
 
-    if (out_string->LENGTH > 10 * 1024 * 1024)
-    {
+    if (out_string->LENGTH > 10 * 1024 * 1024){
         out_string->DATA = NULL;
         return -1;
     }
 
-    if (out_string->LENGTH == 0)
-    {
+    if (out_string->LENGTH == 0){
         out_string->DATA = NULL;
         return 0;
     }
 
     out_string->DATA = (uint8_t *)calloc(1, out_string->LENGTH + 8);
-    if (out_string->DATA == NULL)
-    {
+    if (out_string->DATA == NULL){
         perror("calloc string");
         return -1;
     }
 
     size_t total_lu = 0;
-    while (total_lu < out_string->LENGTH)
-    {
+    while (total_lu < out_string->LENGTH){
         ssize_t lu = read(fd, out_string->DATA + total_lu, out_string->LENGTH - total_lu);
-        if (lu <= 0)
-        {
+        if (lu <= 0){
             free(out_string->DATA);
             out_string->DATA = NULL;
             return -1;
@@ -100,42 +90,32 @@ int read_string(int fd, string *out_string)
     return 0;
 }
 
-int read_timing(int fd, timing *out_timing)
-{
-    if (read_uint64_be(fd, &out_timing->MINUTES) == -1)
-    { // minute 64 bit
+int read_timing(int fd, timing *out_timing){
+    if (read_uint64_be(fd, &out_timing->MINUTES) == -1){ // minute 64 bit
         return -1;
     }
-    if (read_uint32_be(fd, &out_timing->HOURS) == -1)
-    { // heures 32 bit
+    if (read_uint32_be(fd, &out_timing->HOURS) == -1){ // heures 32 bit
         return -1;
     }
-    if (read_uint8_be(fd, &out_timing->DAYSOFWEEK) == -1)
-    { // jour 8 bit
+    if (read_uint8_be(fd, &out_timing->DAYSOFWEEK) == -1){ // jour 8 bit
         return -1;
     }
     return 0;
 }
 
-int read_arguments(int fd, arguments *out_arguments)
-{ // lit une structure arguments
-    if (read_uint32_be(fd, &out_arguments->ARGC) == -1)
-    {
+int read_arguments(int fd, arguments *out_arguments){ // lit une structure arguments
+    if (read_uint32_be(fd, &out_arguments->ARGC) == -1){
         return -1;
     }
 
     out_arguments->ARGV = (string *)malloc(out_arguments->ARGC * sizeof(string));
-    if (out_arguments->ARGV == NULL)
-    {
+    if (out_arguments->ARGV == NULL){
         return -1;
     }
 
-    for (uint32_t i = 0; i < out_arguments->ARGC; i++)
-    {
-        if (read_string(fd, &out_arguments->ARGV[i]) == -1)
-        {
-            for (uint32_t j = 0; j < i; j++)
-            {
+    for (uint32_t i = 0; i < out_arguments->ARGC; i++){
+        if (read_string(fd, &out_arguments->ARGV[i]) == -1){
+            for (uint32_t j = 0; j < i; j++){
                 free(out_arguments->ARGV[j].DATA);
             }
             free(out_arguments->ARGV);
@@ -150,8 +130,7 @@ int read_arguments(int fd, arguments *out_arguments)
 int write_uint8_be(int fd, uint8_t value) // ecrit 8 bits en big endian
 {
     ssize_t res = write(fd, &value, sizeof(value));
-    if (res != (ssize_t)sizeof(value))
-    {
+    if (res != (ssize_t)sizeof(value)){
         perror("write_uint8_be");
         return -1;
     }
@@ -194,8 +173,7 @@ int write_uint64_be(int fd, uint64_t value) // ecrit 64 bits en big endian
     return 0;
 }
 
-int write_string(int fd, const string *str)
-{
+int write_string(int fd, const string *str){
     if (write_uint32_be(fd, str->LENGTH) == -1)
         return -1;
 
@@ -211,8 +189,7 @@ int write_string(int fd, const string *str)
     return 0;
 }
 
-int write_timing(int fd, const timing *t)
-{
+int write_timing(int fd, const timing *t){
     if (write_uint64_be(fd, t->MINUTES) == -1)
         return -1;
     if (write_uint32_be(fd, t->HOURS) == -1)
@@ -223,35 +200,29 @@ int write_timing(int fd, const timing *t)
     return 0;
 }
 
-int write_arguments(int fd, const arguments *args)
-{
+int write_arguments(int fd, const arguments *args){
     if (write_uint32_be(fd, args->ARGC) == -1)
         return -1;
 
-    for (uint32_t i = 0; i < args->ARGC; i++)
-    {
+    for (uint32_t i = 0; i < args->ARGC; i++){
         if (write_string(fd, &args->ARGV[i]) == -1)
             return -1;
     }
     return 0;
 }
 
-int write_command_tree(int fd, const command *cmd)
-{
+int write_command_tree(int fd, const command *cmd){
     write_uint16_be(fd, cmd->TYPE);
-    if (cmd->TYPE == TYPE_SI)
-    {
+    if (cmd->TYPE == TYPE_SI){
         return write_arguments(fd, &cmd->content.ARGS);
     }
-    else if (cmd->TYPE == TYPE_SQ || cmd->TYPE == TYPE_PL)
-    {
+    else if (cmd->TYPE == TYPE_SQ || cmd->TYPE == TYPE_PL){
 
         write_uint32_be(fd, cmd->content.CMD.NBCMDS);
         for (uint32_t i = 0; i < cmd->content.CMD.NBCMDS; i++)
             write_command_tree(fd, &cmd->content.CMD.CMD[i]);
     }
-    else if (cmd->TYPE == TYPE_IF)
-    {
+    else if (cmd->TYPE == TYPE_IF){
 
         write_command_tree(fd, cmd->content.IF.condition);
         write_command_tree(fd, cmd->content.IF.then_branch);
@@ -264,8 +235,7 @@ int write_command_tree(int fd, const command *cmd)
     return 0;
 }
 
-char *get_command_string(command *cmd)
-{
+char *get_command_string(command *cmd){
     size_t cap = 4096;
     char *buffer = calloc(cap, 1);
     if (!buffer)
@@ -273,12 +243,10 @@ char *get_command_string(command *cmd)
 
     size_t len = 0;
 
-    if (cmd->TYPE == TYPE_SI)
-    {
+    if (cmd->TYPE == TYPE_SI){
         arguments *args = &cmd->content.ARGS;
 
-        for (uint32_t i = 0; i < args->ARGC; i++)
-        {
+        for (uint32_t i = 0; i < args->ARGC; i++){
             size_t arglen = strlen((char *)args->ARGV[i].DATA);
 
             if (len + arglen + 2 >= cap)
@@ -291,29 +259,24 @@ char *get_command_string(command *cmd)
                 buffer[len++] = ' ';
         }
     }
-    else if (cmd->TYPE == TYPE_SQ)
-    {
+    else if (cmd->TYPE == TYPE_SQ){
         if (len + 1 < cap)
             buffer[len++] = '(';
 
         complex_command *seq = &cmd->content.CMD;
 
-        for (uint32_t i = 0; i < seq->NBCMDS; i++)
-        {
+        for (uint32_t i = 0; i < seq->NBCMDS; i++){
             char *sub = get_command_string(&seq->CMD[i]);
-            if (sub)
-            {
+            if (sub){
                 size_t sublen = strlen(sub);
-                if (len + sublen + 2 < cap)
-                {
+                if (len + sublen + 2 < cap){
                     memcpy(buffer + len, sub, sublen);
                     len += sublen;
                 }
                 free(sub);
             }
 
-            if (i < seq->NBCMDS - 1 && len + 2 < cap)
-            {
+            if (i < seq->NBCMDS - 1 && len + 2 < cap){
                 buffer[len++] = ';';
                 buffer[len++] = ' ';
             }
@@ -327,8 +290,7 @@ char *get_command_string(command *cmd)
     return buffer;
 }
 
-int read_command_tree(int fd, command *cmd)
-{
+int read_command_tree(int fd, command *cmd){
     if (read_uint16_be(fd, &cmd->TYPE) != 0)
         return -1;
 

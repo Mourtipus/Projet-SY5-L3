@@ -13,21 +13,18 @@
 #include <time.h>
 #define MAX 4096
 
-static int remove_recursive(const char *path)
-{
+static int remove_recursive(const char *path){
     struct stat st;
     if (stat(path, &st) != 0)
         return -1;
 
-    if (S_ISDIR(st.st_mode))
-    {
+    if (S_ISDIR(st.st_mode)){
         DIR *d = opendir(path);
         if (!d)
             return -1;
 
         struct dirent *de;
-        while ((de = readdir(d)) != NULL)
-        {
+        while ((de = readdir(d)) != NULL){
             if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
                 continue;
 
@@ -38,51 +35,44 @@ static int remove_recursive(const char *path)
         closedir(d);
         return rmdir(path);
     }
-    else
-    {
+    else{
         return unlink(path);
     }
 }
-static void send_simple_reply(int fd, uint16_t status)
-{
+
+static void send_simple_reply(int fd, uint16_t status){
     if (write_uint16_be(fd, status) != 0)
     {
         perror("send_simple_reply");
     }
 }
-static task_t *find_task_by_id(erraid_daemon_t *daemon, uint64_t id)
-{
-    for (uint32_t i = 0; i < daemon->nbtasks; i++)
-    {
-        if (daemon->tasks[i]->task_id == id)
-        {
+
+static task_t *find_task_by_id(erraid_daemon_t *daemon, uint64_t id){
+    for (uint32_t i = 0; i < daemon->nbtasks; i++){
+        if (daemon->tasks[i]->task_id == id){
             return daemon->tasks[i];
         }
     }
     return NULL;
 }
 
-static void send_error_reply(int fd, uint16_t err_code)
-{
+static void send_error_reply(int fd, uint16_t err_code){
     write_uint16_be(fd, ANS_ERROR);
     write_uint16_be(fd, err_code);
 }
 
-void handle_client_request(erraid_daemon_t *daemon)
-{
+void handle_client_request(erraid_daemon_t *daemon){
     uint16_t opcode;
 
     int req_fd = daemon->erraid_request_pipe_fd;
-    if (read_uint16_be(req_fd, &opcode) != 0)
-    {
+    if (read_uint16_be(req_fd, &opcode) != 0){
         return;
     }
     char reply_path[MAX];
     snprintf(reply_path, sizeof(reply_path), "%s/erraid-reply-pipe", daemon->pipes_dir_path);
 
     int rep_fd = open(reply_path, O_WRONLY);
-    if (rep_fd == -1)
-    {
+    if (rep_fd == -1){
         perror("open reply pipe dynamic");
 
         return;
@@ -90,19 +80,16 @@ void handle_client_request(erraid_daemon_t *daemon)
 
     printf("[Daemon] Requête reçue : 0x%04X\n", opcode);
 
-    switch (opcode)
-    {
+    switch (opcode){
 
-    case OP_LIST:
-    {
+    case OP_LIST:{
         printf("[Daemon] Traitement OP_LIST\n");
 
         send_simple_reply(rep_fd, ANS_OK);
         if (write_uint32_be(rep_fd, daemon->nbtasks) != 0)
             break;
 
-        for (uint32_t i = 0; i < daemon->nbtasks; i++)
-        {
+        for (uint32_t i = 0; i < daemon->nbtasks; i++){
             task_t *t = daemon->tasks[i];
 
             if (write_uint64_be(rep_fd, t->task_id) != 0)
@@ -110,8 +97,7 @@ void handle_client_request(erraid_daemon_t *daemon)
             if (write_timing(rep_fd, &t->task_timing) != 0)
                 break;
 
-            if (write_command_tree(rep_fd, &t->task_command) != 0)
-            {
+            if (write_command_tree(rep_fd, &t->task_command) != 0){
                 perror("write_command_tree");
                 break;
             }
@@ -119,15 +105,13 @@ void handle_client_request(erraid_daemon_t *daemon)
         break;
     }
 
-    case OP_TIMES_EXITCODES:
-    {
+    case OP_TIMES_EXITCODES:{
         uint64_t task_id;
         if (read_uint64_be(req_fd, &task_id) != 0)
             break;
 
         task_t *task = find_task_by_id(daemon, task_id);
-        if (!task)
-        {
+        if (!task){
             send_error_reply(rep_fd, ERR_NF);
             break;
         }
@@ -136,8 +120,7 @@ void handle_client_request(erraid_daemon_t *daemon)
         snprintf(path, sizeof(path), "%s/times-exitcodes", task->task_dir);
 
         int file_fd = open(path, O_RDONLY);
-        if (file_fd < 0)
-        {
+        if (file_fd < 0){
 
             send_simple_reply(rep_fd, ANS_OK);
             write_uint32_be(rep_fd, 0);
@@ -145,8 +128,7 @@ void handle_client_request(erraid_daemon_t *daemon)
         }
 
         struct stat st;
-        if (fstat(file_fd, &st) < 0)
-        {
+        if (fstat(file_fd, &st) < 0){
             perror("fstat TIMES_EXITCODES");
             close(file_fd);
             send_error_reply(rep_fd, ERR_NR);
@@ -157,20 +139,17 @@ void handle_client_request(erraid_daemon_t *daemon)
         uint32_t nb_runs = st.st_size / 10;
 
         send_simple_reply(rep_fd, ANS_OK);
-        if (write_uint32_be(rep_fd, nb_runs) != 0)
-        {
+        if (write_uint32_be(rep_fd, nb_runs) != 0){
             close(file_fd);
             break;
         }
 
-        for (uint32_t i = 0; i < nb_runs; i++)
-        {
+        for (uint32_t i = 0; i < nb_runs; i++){
             uint64_t time_val;
             uint16_t code_val;
 
             if (read_uint64_be(file_fd, &time_val) != 0 ||
-                read_uint16_be(file_fd, &code_val) != 0)
-            {
+                read_uint16_be(file_fd, &code_val) != 0){
                 break;
             }
             write_uint64_be(rep_fd, time_val);
@@ -189,8 +168,7 @@ void handle_client_request(erraid_daemon_t *daemon)
             break;
 
         task_t *task = find_task_by_id(daemon, task_id);
-        if (!task)
-        {
+        if (!task){
             send_error_reply(rep_fd, ERR_NF);
             break;
         }
@@ -202,16 +180,13 @@ void handle_client_request(erraid_daemon_t *daemon)
             snprintf(path, sizeof(path), "%s/stderr", task->task_dir);
 
         int fd = open(path, O_RDONLY);
-        if (fd < 0)
-        {
-
+        if (fd < 0){
             send_error_reply(rep_fd, ERR_NR);
             break;
         }
 
         struct stat st;
-        if (fstat(fd, &st) < 0)
-        {
+        if (fstat(fd, &st) < 0){
             close(fd);
             send_error_reply(rep_fd, ERR_NR);
             break;
@@ -222,8 +197,7 @@ void handle_client_request(erraid_daemon_t *daemon)
 
         content.DATA = malloc(content.LENGTH + 1);
 
-        if (!content.DATA)
-        {
+        if (!content.DATA){
             close(fd);
             send_error_reply(rep_fd, ERR_NR);
             break;
@@ -232,8 +206,7 @@ void handle_client_request(erraid_daemon_t *daemon)
         ssize_t r = read(fd, content.DATA, content.LENGTH);
         close(fd);
 
-        if (r != (ssize_t)content.LENGTH)
-        {
+        if (r != (ssize_t)content.LENGTH){
             free(content.DATA);
             send_error_reply(rep_fd, ERR_NR);
             break;
@@ -247,13 +220,11 @@ void handle_client_request(erraid_daemon_t *daemon)
     }
 
     case OP_TERMINATE: //-q
-
         send_simple_reply(rep_fd, ANS_OK);
         daemon->is_running = 0;
         break;
 
-    case OP_CREATE:
-    {
+    case OP_CREATE:{
         timing t;
         command cmd;
 
@@ -284,12 +255,10 @@ void handle_client_request(erraid_daemon_t *daemon)
         write_uint16_be(fd_type, cmd.TYPE);
         close(fd_type);
 
-        if (cmd.TYPE == 0x5349)
-        {
+        if (cmd.TYPE == 0x5349){
             int fd_argv = open(argv_path, O_WRONLY | O_CREAT, 0600);
             write_uint32_be(fd_argv, cmd.content.ARGS.ARGC);
-            for (uint32_t i = 0; i < cmd.content.ARGS.ARGC; i++)
-            {
+            for (uint32_t i = 0; i < cmd.content.ARGS.ARGC; i++){
                 write_string(fd_argv, &cmd.content.ARGS.ARGV[i]);
             }
             close(fd_argv);
@@ -312,57 +281,47 @@ void handle_client_request(erraid_daemon_t *daemon)
         break;
     }
 
-    case OP_REMOVE:
-    {
+    case OP_REMOVE:{
         uint64_t id_to_del;
         if (read_uint64_be(req_fd, &id_to_del) != 0)
             break;
 
         int found_idx = -1;
-        for (uint32_t i = 0; i < daemon->nbtasks; i++)
-        {
-            if (daemon->tasks[i]->task_id == id_to_del)
-            {
+        for (uint32_t i = 0; i < daemon->nbtasks; i++){
+            if (daemon->tasks[i]->task_id == id_to_del){
                 found_idx = i;
                 break;
             }
         }
 
-        if (found_idx == -1)
-        {
+        if (found_idx == -1){
             send_error_reply(rep_fd, ERR_NF);
             break;
         }
 
-        if (remove_recursive(daemon->tasks[found_idx]->task_dir) != 0)
-        {
+        if (remove_recursive(daemon->tasks[found_idx]->task_dir) != 0){
             send_error_reply(rep_fd, ERR_NR);
             break;
         }
 
         task_t *t_to_del = daemon->tasks[found_idx];
-        if (t_to_del->task_command.TYPE == 0x5349)
-        { // Commande simple
-            for (uint32_t i = 0; i < t_to_del->task_command.content.ARGS.ARGC; i++)
-            {
+        if (t_to_del->task_command.TYPE == 0x5349){ // Commande simple
+            for (uint32_t i = 0; i < t_to_del->task_command.content.ARGS.ARGC; i++){
                 free(t_to_del->task_command.content.ARGS.ARGV[i].DATA);
             }
             free(t_to_del->task_command.content.ARGS.ARGV);
         }
         free(t_to_del);
 
-        for (uint32_t i = found_idx; i < daemon->nbtasks - 1; i++)
-        {
+        for (uint32_t i = found_idx; i < daemon->nbtasks - 1; i++){
             daemon->tasks[i] = daemon->tasks[i + 1];
         }
         daemon->nbtasks--;
 
-        if (daemon->nbtasks > 0)
-        {
+        if (daemon->nbtasks > 0){
             daemon->tasks = realloc(daemon->tasks, sizeof(task_t *) * daemon->nbtasks);
         }
-        else
-        {
+        else{
             free(daemon->tasks);
             daemon->tasks = NULL;
         }
@@ -370,8 +329,8 @@ void handle_client_request(erraid_daemon_t *daemon)
         send_simple_reply(rep_fd, ANS_OK);
         break;
     }
-    case OP_COMBINE:
-    {
+
+    case OP_COMBINE:{
         timing t;
         if (read_timing(req_fd, &t) != 0)
             break;
@@ -384,8 +343,7 @@ void handle_client_request(erraid_daemon_t *daemon)
 
         task_t **targets = malloc(count * sizeof(task_t *));
         int all_exist = 1;
-        for (uint32_t i = 0; i < count; i++)
-        {
+        for (uint32_t i = 0; i < count; i++){
             uint64_t id;
             read_uint64_be(req_fd, &id);
             targets[i] = find_task_by_id(daemon, id);
@@ -393,8 +351,7 @@ void handle_client_request(erraid_daemon_t *daemon)
                 all_exist = 0;
         }
 
-        if (!all_exist)
-        {
+        if (!all_exist){
             send_error_reply(rep_fd, ERR_NF);
             free(targets);
             break;
@@ -407,14 +364,13 @@ void handle_client_request(erraid_daemon_t *daemon)
         mkdir(new_task_path, 0700);
         mkdir(new_cmd_path, 0700);
 
-        for (uint32_t i = 0; i < count; i++)
-        {
+        for (uint32_t i = 0; i < count; i++){
+
             char old_cmd_dir[MAX], dest_sub_cmd[MAX];
             snprintf(old_cmd_dir, MAX, "%s/cmd", targets[i]->task_dir);
             snprintf(dest_sub_cmd, MAX, "%s/%u", new_cmd_path, i);
 
-            if (rename(old_cmd_dir, dest_sub_cmd) != 0)
-            {
+            if (rename(old_cmd_dir, dest_sub_cmd) != 0){
                 perror("rename combine");
             }
 
@@ -435,8 +391,7 @@ void handle_client_request(erraid_daemon_t *daemon)
 
         load_all_tasks(daemon);
         task_t *t_new = find_task_by_id(daemon, new_id);
-        if (t_new)
-        {
+        if (t_new){
             t_new->last_run_minute = time(NULL) / 60;
         }
         free(targets);

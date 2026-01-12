@@ -3,14 +3,12 @@
 #include <stdint.h>
 #include <stdio.h>
 
-int correct_time(timing *task_timing)
-{
+int correct_time(timing *task_timing){
 
     time_t now_seconds = time(NULL);
 
     struct tm *local_time = localtime(&now_seconds);
-    if (local_time == NULL)
-    {
+    if (local_time == NULL){
         perror("time");
         return 0;
     }

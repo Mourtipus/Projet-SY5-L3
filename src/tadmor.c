@@ -11,28 +11,24 @@
 
 #define DEFAULT_PIPES_DIR "/tmp/%s/erraid/pipes"
 
-static int open_reply_pipe(tadmor_client_t *client)
-{
+static int open_reply_pipe(tadmor_client_t *client){
     char reply_path[MAX_PATH_LEN];
     snprintf(reply_path, sizeof(reply_path), "%s/erraid-reply-pipe", client->pipes_dir);
 
     client->reply_fd = open(reply_path, O_RDONLY);
-    if (client->reply_fd == -1)
-    {
+    if (client->reply_fd == -1){
         perror("open reply pipe");
         return -1;
     }
     return 0;
 }
 
-static int connect_daemon(tadmor_client_t *client)
-{
+static int connect_daemon(tadmor_client_t *client){
     char request_path[MAX_PATH_LEN];
     snprintf(request_path, sizeof(request_path), "%s/erraid-request-pipe", client->pipes_dir);
 
     client->request_fd = open(request_path, O_WRONLY);
-    if (client->request_fd == -1)
-    {
+    if (client->request_fd == -1){
         fprintf(stderr, "Erreur connexion au démon (le démon est-il lancé ?)\n");
         return -1;
     }
@@ -40,8 +36,7 @@ static int connect_daemon(tadmor_client_t *client)
     return 0;
 }
 
-void print_history(int fd)
-{
+void print_history(int fd){
     uint32_t nb_runs;
     if (read_uint32_be(fd, &nb_runs) != 0)
         return;
@@ -61,23 +56,19 @@ void print_history(int fd)
     }
 }
 
-void print_bitmask(uint64_t val, int range)
-{
+void print_bitmask(uint64_t val, int range){
     uint64_t all_ones = 0;
     for (int i = 0; i < range; i++)
         all_ones |= (1ULL << i);
 
-    if ((val & all_ones) == all_ones)
-    {
+    if ((val & all_ones) == all_ones){
         printf("* ");
         return;
     }
 
     int first = 1;
-    for (int i = 0; i < range;)
-    {
-        if (!(val & (1ULL << i)))
-        {
+    for (int i = 0; i < range;){
+        if (!(val & (1ULL << i))){
             i++;
             continue;
         }
@@ -98,21 +89,17 @@ void print_bitmask(uint64_t val, int range)
     printf(" ");
 }
 
-int print_command_tree(int fd, int is_root)
-{
+int print_command_tree(int fd, int is_root){
     uint16_t type;
     if (read_uint16_be(fd, &type) != 0)
         return 0;
 
-    if (type == 0x5349)
-    {
+    if (type == 0x5349){
         uint32_t nb_args;
         read_uint32_be(fd, &nb_args);
-        for (uint32_t i = 0; i < nb_args; i++)
-        {
+        for (uint32_t i = 0; i < nb_args; i++){
             string arg;
-            if (read_string(fd, &arg) == 0)
-            {
+            if (read_string(fd, &arg) == 0){
                 printf("%s", (char *)arg.DATA);
                 if (i < nb_args - 1)
                     printf(" ");
@@ -121,16 +108,14 @@ int print_command_tree(int fd, int is_root)
         }
         return 1;
     }
-    else if (type == 0x5351 || type == 0x504C)
-    {
+    else if (type == 0x5351 || type == 0x504C){
         uint32_t nb_children;
         read_uint32_be(fd, &nb_children);
 
         printf("( ");
 
         char sep = (type == 0x5351) ? ';' : '|';
-        for (uint32_t i = 0; i < nb_children; i++)
-        {
+        for (uint32_t i = 0; i < nb_children; i++){
             print_command_tree(fd, 0);
             if (i < nb_children - 1)
                 printf(" %c ", sep);
@@ -139,8 +124,7 @@ int print_command_tree(int fd, int is_root)
         printf(" )");
         return 0;
     }
-    else if (type == 0x4946)
-    {
+    else if (type == 0x4946){
         printf("( ");
 
         printf("if ");
@@ -181,17 +165,14 @@ int print_command_tree(int fd, int is_root)
     return 0;
 }
 
-void print_list(int fd)
-{
+void print_list(int fd){
     uint32_t nb_tasks;
-    if (read_uint32_be(fd, &nb_tasks) != 0)
-    {
+    if (read_uint32_be(fd, &nb_tasks) != 0){
         fprintf(stderr, "Erreur lecture\n");
         return;
     }
 
-    for (uint32_t i = 0; i < nb_tasks; i++)
-    {
+    for (uint32_t i = 0; i < nb_tasks; i++){
         uint64_t id;
         timing t;
         if (read_uint64_be(fd, &id) != 0)
@@ -202,8 +183,7 @@ void print_list(int fd)
         printf("%lu: ", (unsigned long)id);
         if (t.MINUTES == 0 && t.HOURS == 0 && t.DAYSOFWEEK == 0)
             printf("- - - ");
-        else
-        {
+        else{
             print_bitmask(t.MINUTES, 60);
             print_bitmask(t.HOURS, 24);
             print_bitmask(t.DAYSOFWEEK, 7);
@@ -213,15 +193,13 @@ void print_list(int fd)
     }
 }
 
-int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
-{
+int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id){
     uint16_t status;
     uint16_t err_code;
 
     if (write_uint16_be(client->request_fd, opcode) != 0)
         return -1;
-    if (task_id != NULL)
-    {
+    if (task_id != NULL){
         if (write_uint64_be(client->request_fd, *task_id) != 0)
             return -1;
     }
@@ -229,23 +207,19 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
     if (open_reply_pipe(client) != 0)
         return -1;
 
-    if (read_uint16_be(client->reply_fd, &status) != 0)
-    {
+    if (read_uint16_be(client->reply_fd, &status) != 0){
         close(client->reply_fd);
         return -1;
     }
 
-    if (status == ANS_OK)
-    {
+    if (status == ANS_OK){
         if (opcode == OP_TIMES_EXITCODES)
             print_history(client->reply_fd);
         else if (opcode == OP_LIST)
             print_list(client->reply_fd);
-        else if (opcode == OP_STDOUT || opcode == OP_STDERR)
-        {
+        else if (opcode == OP_STDOUT || opcode == OP_STDERR){
             string s;
-            if (read_string(client->reply_fd, &s) == 0)
-            {
+            if (read_string(client->reply_fd, &s) == 0){
                 if (s.LENGTH > 0)
                     fwrite(s.DATA, 1, s.LENGTH, stdout);
                 free(s.DATA);
@@ -254,8 +228,7 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
         else
             printf("ok\n");
     }
-    else if (status == ANS_ERROR)
-    {
+    else if (status == ANS_ERROR){
         read_uint16_be(client->reply_fd, &err_code);
         if (err_code == ERR_NF)
             fprintf(stderr, "Erreur: tâche introuvable\n");
@@ -271,24 +244,20 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
     close(client->reply_fd);
     return 0;
 }
-uint64_t parse_range_to_mask(char *str, int max_range)
-{ // transforme une chaine en bits uint64_t
+
+uint64_t parse_range_to_mask(char *str, int max_range){ // transforme une chaine en bits uint64_t
     uint64_t mask = 0;
     char *copy = strdup(str);
     char *token = strtok(copy, ",");
-    while (token)
-    {
-        if (strchr(token, '-'))
-        {
+    while (token){
+        if (strchr(token, '-')){
             int start, end;
-            if (sscanf(token, "%d-%d", &start, &end) == 2)
-            {
+            if (sscanf(token, "%d-%d", &start, &end) == 2){
                 for (int i = start; i <= end && i < max_range; i++)
                     mask |= (1ULL << i);
             }
         }
-        else
-        {
+        else{
             int val = atoi(token);
             if (val >= 0 && val < max_range)
                 mask |= (1ULL << val);
@@ -299,8 +268,7 @@ uint64_t parse_range_to_mask(char *str, int max_range)
     return mask;
 }
 
-int main(int argc, char *argv[])
-{
+int main(int argc, char *argv[]){
     tadmor_client_t client;
     int opt;
     int action_found = 0;
@@ -322,8 +290,7 @@ int main(int argc, char *argv[])
         user = "unknown";
     snprintf(client.pipes_dir, sizeof(client.pipes_dir), DEFAULT_PIPES_DIR, user);
 
-    while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cnspim:d:H:")) != -1)
-    {
+    while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cnspim:d:H:")) != -1){
         switch (opt)
         {
         case 'P':
@@ -408,24 +375,20 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (!action_found)
-    {
+    if (!action_found){
         fprintf(stderr, "Erreur : aucune action.\n");
         exit(EXIT_FAILURE);
     }
     if (connect_daemon(&client) != 0)
         exit(EXIT_FAILURE);
 
-    if (create_mode)
-    {
-        if (optind >= argc)
-        {
+    if (create_mode){
+        if (optind >= argc){
             fprintf(stderr, "Commande manquante\n");
             exit(EXIT_FAILURE);
         }
         timing t = {0, 0, 0};
-        if (!no_timing)
-        {
+        if (!no_timing){
             t.MINUTES = ~0ULL;
             t.HOURS = ~0U;
             t.DAYSOFWEEK = ~0U;
@@ -449,19 +412,16 @@ int main(int argc, char *argv[])
         write_uint16_be(client.request_fd, OP_CREATE);
         write_timing(client.request_fd, &t);
         write_command_tree(client.request_fd, &cmd);
-        if (open_reply_pipe(&client) == 0)
-        {
+        if (open_reply_pipe(&client) == 0){
             uint16_t status;
             if (read_uint16_be(client.reply_fd, &status) == 0)
             {
-                if (status == ANS_OK)
-                {
+                if (status == ANS_OK){
                     uint64_t new_id;
                     read_uint64_be(client.reply_fd, &new_id);
                     printf("%lu\n", new_id);
                 }
-                else
-                {
+                else{
                     uint16_t err;
                     read_uint16_be(client.reply_fd, &err);
                     fprintf(stderr, "Erreur create 0x%X\n", err);
@@ -475,24 +435,20 @@ int main(int argc, char *argv[])
             free(cmd.content.ARGS.ARGV[i].DATA);
         free(cmd.content.ARGS.ARGV);
     }
-    else if (combine_mode)
-    {
+    else if (combine_mode){
         nb_ids = argc - optind;
 
-        if (type_comb == TYPE_IF && (nb_ids < 2 || nb_ids > 3))
-        {
+        if (type_comb == TYPE_IF && (nb_ids < 2 || nb_ids > 3)){
             fprintf(stderr, "Erreur IF args\n");
             exit(EXIT_FAILURE);
         }
-        if (nb_ids < 2)
-        {
+        if (nb_ids < 2){
             fprintf(stderr, "Erreur: Il faut au moins 2 IDs\n");
             exit(EXIT_FAILURE);
         }
 
         timing t = {0, 0, 0};
-        if (!no_timing)
-        {
+        if (!no_timing) {
             t.MINUTES = ~0ULL;
             t.HOURS = ~0U;
             t.DAYSOFWEEK = ~0U;
@@ -507,8 +463,7 @@ int main(int argc, char *argv[])
         ids_to_combine = malloc(nb_ids * sizeof(uint64_t));
 
         // On boucle sur argv à partir de optind
-        for (uint32_t i = 0; i < nb_ids; i++)
-        {
+        for (uint32_t i = 0; i < nb_ids; i++){
             ids_to_combine[i] = strtoull(argv[optind + i], NULL, 10);
         }
 
@@ -519,19 +474,15 @@ int main(int argc, char *argv[])
         for (uint32_t i = 0; i < nb_ids; i++)
             write_uint64_be(client.request_fd, ids_to_combine[i]);
 
-        if (open_reply_pipe(&client) == 0)
-        {
+        if (open_reply_pipe(&client) == 0){
             uint16_t status;
-            if (read_uint16_be(client.reply_fd, &status) == 0)
-            {
-                if (status == ANS_OK)
-                {
+            if (read_uint16_be(client.reply_fd, &status) == 0){
+                if (status == ANS_OK){
                     uint64_t new_id;
                     read_uint64_be(client.reply_fd, &new_id);
                     printf("%lu\n", new_id);
                 }
-                else
-                {
+                else{
                     uint16_t err;
                     read_uint16_be(client.reply_fd, &err);
                     fprintf(stderr, "Erreur combine 0x%X\n", err);
