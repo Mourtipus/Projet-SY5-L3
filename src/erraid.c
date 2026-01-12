@@ -32,6 +32,7 @@ static void run_daemon(erraid_daemon_t *daemon){
                 continue;
 
             if (correct_time(&t->task_timing)){
+                printf("[Daemon] Exécution de la tâche %lu\n", (unsigned long)t->task_id);
 
                 pid_t pid = fork();
                 if (pid == -1){
