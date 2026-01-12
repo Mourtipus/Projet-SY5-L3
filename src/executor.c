@@ -14,15 +14,19 @@
 #define MAX 4096
 
 // convertisseur pour utliser execvp (execvp(const char *file, char *const argv[])) (string en char**)
-static char **args_to_argv(arguments *args){
-    if (args->ARGC == 0){
+static char **args_to_argv(arguments *args)
+{
+    if (args->ARGC == 0)
+    {
         return NULL;
     }
     char **tmp = malloc((args->ARGC + 1) * sizeof(char *));
-    if (tmp == NULL){
+    if (tmp == NULL)
+    {
         return NULL;
     }
-    for (uint32_t i = 0; i < args->ARGC; i++){
+    for (uint32_t i = 0; i < args->ARGC; i++)
+    {
         tmp[i] = (char *)args->ARGV[i].DATA;
     }
     tmp[args->ARGC] = NULL;
@@ -30,7 +34,8 @@ static char **args_to_argv(arguments *args){
     return tmp;
 }
 
-static void Viderlogs(task_t *task){
+static void Viderlogs(task_t *task)
+{
     char path[MAX];
 
     // Vider stdout
@@ -47,14 +52,17 @@ static void Viderlogs(task_t *task){
 }
 
 // execute une tache simple
-int execute_simple_task(task_t *task, arguments *args){
+int execute_simple_task(task_t *task, arguments *args)
+{
     pid_t pid = fork();
-    if (pid < 0){
+    if (pid < 0)
+    {
         perror("fork");
         return -1;
     }
 
-    if (pid == 0){ // Processus Enfant
+    if (pid == 0)
+    { //  Enfant
         char stdout_path[MAX];
         char stderr_path[MAX];
 
@@ -63,7 +71,8 @@ int execute_simple_task(task_t *task, arguments *args){
 
         // stdout
         int fd_out = open(stdout_path, O_WRONLY | O_CREAT | O_APPEND, 0644); // on utilise append ici pour pas ecraser les autres commandes déja faite de la séquence ex : echo "..." date ...
-        if (fd_out < 0){
+        if (fd_out < 0)
+        {
             perror("open stdout"); // redirection sortie standard vers le fichier
             _exit(1);
         }
@@ -72,7 +81,8 @@ int execute_simple_task(task_t *task, arguments *args){
 
         // stderr
         int fd_err = open(stderr_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-        if (fd_err < 0){
+        if (fd_err < 0)
+        {
             perror("open stderr");
             _exit(2);
         }
@@ -80,7 +90,8 @@ int execute_simple_task(task_t *task, arguments *args){
         close(fd_err);
 
         char **argv = args_to_argv(args); //  convertit pour utiliser execvp
-        if (argv == NULL){
+        if (argv == NULL)
+        {
             fprintf(stderr, "pas d'arguments\n");
             _exit(3);
         }
@@ -95,48 +106,60 @@ int execute_simple_task(task_t *task, arguments *args){
 
     // Processus Père
     int status;
-    if (waitpid(pid, &status, 0) < 0){
+    if (waitpid(pid, &status, 0) < 0)
+    {
         perror("waitpid");
         return -1;
     }
 
-    if (WIFEXITED(status)){ // Si l’enfant s’est terminé normalement
+    if (WIFEXITED(status))
+    { // Si l’enfant s’est terminé normalement
         return WEXITSTATUS(status);
     }
-    else{
+    else
+    {
         return 0xFFFF;
     }
 }
 
-static int execute_pipeline(task_t *task, complex_command *pl){
+static int execute_pipeline(task_t *task, complex_command *pl)
+{
     int n = pl->NBCMDS;
     int pipefds[2 * (n - 1)];
 
-    for (int i = 0; i < n - 1; i++){
-        if (pipe(pipefds + i * 2) < 0){
+    for (int i = 0; i < n - 1; i++)
+    {
+        if (pipe(pipefds + i * 2) < 0)
+        {
             perror("pipe");
             return -1;
         }
     }
 
     pid_t last_pid = -1;
-    for (int i = 0; i < n; i++){
+    for (int i = 0; i < n; i++)
+    {
         pid_t pid = fork();
-        if (pid < 0){
+        if (pid < 0)
+        {
             perror("fork pipeline");
             return -1;
         }
 
-        if (pid == 0){
-            if (i > 0){
+        if (pid == 0)
+        {
+            if (i > 0)
+            {
                 dup2(pipefds[(i - 1) * 2], STDIN_FILENO);
             }
 
-            if (i < n - 1){
+            if (i < n - 1)
+            {
                 dup2(pipefds[i * 2 + 1], STDOUT_FILENO);
             }
 
-            for (int j = 0; j < 2 * (n - 1); j++){
+            for (int j = 0; j < 2 * (n - 1); j++)
+            {
                 close(pipefds[j]);
             }
 
@@ -151,19 +174,23 @@ static int execute_pipeline(task_t *task, complex_command *pl){
     for (int i = 0; i < 2 * (n - 1); i++)
         close(pipefds[i]);
 
-    int status, last_exit_code = 0;
-    for (int i = 0; i < n; i++){
+    int last_exit_code = 0;
+    for (int i = 0; i < n; i++)
+    {
         int wstatus;
         pid_t wpid = wait(&wstatus);
-        if (wpid == last_pid && WIFEXITED(wstatus)){
+        if (wpid == last_pid && WIFEXITED(wstatus))
+        {
             last_exit_code = WEXITSTATUS(wstatus);
         }
     }
     return last_exit_code;
 }
 
-int execute_task(task_t *task, int is_root){
-    if (is_root){
+int execute_task(task_t *task, int is_root)
+{
+    if (is_root)
+    {
         Viderlogs(task);
     }
 
@@ -171,11 +198,13 @@ int execute_task(task_t *task, int is_root){
     uint16_t type = task->task_command.TYPE;
 
     // Si c'est une tache simple
-    if (type == TYPE_SI){
+    if (type == TYPE_SI)
+    {
         last_exit = execute_simple_task(task, &task->task_command.content.ARGS); // si c'est une tache simple on appelle directement la fonction execute_simple_task qui execute des tache simple
     }
     // si c'est une séquence de tache
-    else if (type == TYPE_SQ){
+    else if (type == TYPE_SQ)
+    {
         complex_command *seq = &task->task_command.content.CMD;
 
         for (uint32_t i = 0; i < seq->NBCMDS; i++)
@@ -192,34 +221,40 @@ int execute_task(task_t *task, int is_root){
         }
     }
 
-    else if (type == TYPE_PL){
+    else if (type == TYPE_PL)
+    {
         last_exit = execute_pipeline(task, &task->task_command.content.CMD);
     }
 
-    else if (type == TYPE_IF){
+    else if (type == TYPE_IF)
+    {
         task_t temp = *task;
         temp.task_command = *task->task_command.content.IF.condition;
         int cond_res = execute_task(&temp, 0);
         if (cond_res == -1)
             return -1;
 
-        if (cond_res == 0){
+        if (cond_res == 0)
+        {
 
             temp.task_command = *task->task_command.content.IF.then_branch;
             last_exit = execute_task(&temp, 0);
         }
         else
         {
-            if (task->task_command.content.IF.else_branch != NULL){
+            if (task->task_command.content.IF.else_branch != NULL)
+            {
                 temp.task_command = *task->task_command.content.IF.else_branch;
                 last_exit = execute_task(&temp, 0);
             }
-            else{
+            else
+            {
                 last_exit = 0;
             }
         }
     }
-    else{
+    else
+    {
         fprintf(stderr, "Type de commande inconnu\n");
         return -1;
     }
@@ -229,12 +264,14 @@ int execute_task(task_t *task, int is_root){
         return -1;
 
     // si c'est la tâche racine, on ecrit ensuit le dernier code de retour dans times-exitcodes ainsi que l'heure a laquelle la tache a finit de s'executer
-    if (is_root){
+    if (is_root)
+    {
         char log_path[MAX];
         snprintf(log_path, sizeof(log_path), "%s/times-exitcodes", task->task_dir);
 
         int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-        if (fd >= 0){
+        if (fd >= 0)
+        {
             time_t horaire = time(NULL);                      // on recupere l'heure a laquel la tache s'est finie
             uint64_t horaire_be = htobe64((uint64_t)horaire); // on converti en big endian
             uint16_t code_be = htobe16((uint16_t)last_exit);
@@ -243,7 +280,8 @@ int execute_task(task_t *task, int is_root){
             write(fd, &code_be, sizeof(code_be)); // puis on ecrit l'heure et le code de retour dans le fichier times-exitcodes
             close(fd);
         }
-        else{
+        else
+        {
             perror("open times-exitcodes");
         }
     }
