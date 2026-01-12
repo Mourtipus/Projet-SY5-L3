@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <unistd.h>
-#include "task.h" // Pour les types timing, arguments, etc.
+#include "task.h" // pour les types timing, arguments, etc.
 
 int read_uint8_be(int fd, uint8_t *value);
 int read_uint16_be(int fd, uint16_t *value);

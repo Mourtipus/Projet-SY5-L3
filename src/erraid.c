@@ -89,10 +89,8 @@ void daemonize()
         exit(EXIT_FAILURE);
     }
 
-    // On change le répertoire de travail vers la racine pour ne pas bloquer un montage
     chdir("/");
 
-    // On ferme les entrées/sorties standards et on les redirige vers /dev/null
     int fd = open("/dev/null", O_RDWR);
     if (fd != -1)
     {
@@ -103,7 +101,6 @@ void daemonize()
             close(fd);
     }
 
-    // On réinitialise le masque de création de fichiers
     umask(0);
 }
 
@@ -146,7 +143,7 @@ int main(int argc, char *argv[])
             free(daemon);
             return 0;
         default:
-            fprintf(stderr, "Usage: %s [-R RUN_DIR] [-P PIPES_DIR] [-F]\n", argv[0]);
+            fprintf(stderr, "Usage: %s", argv[0]);
             free(daemon);
             return 1;
         }
@@ -165,7 +162,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    // On charge chaque tache avant de lancer le demon
+    // on charge chaque tache avant de lancer le demon
     if (load_all_tasks(daemon) != 0)
     {
         fprintf(stderr, "[erraid] Erreur critique lors du chargement.\n");
@@ -173,7 +170,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    // Puis on lance le démon
+    // puis on lance le démon
     run_daemon(daemon);
 
     free(daemon);

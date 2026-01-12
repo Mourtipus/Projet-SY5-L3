@@ -12,7 +12,6 @@
 #include "erraid.h"
 #define MAX 4096
 
-
 int parse_command_directory(const char *cmdpath, command *cmd)
 {
     char filepath[MAX];
@@ -34,7 +33,6 @@ int parse_command_directory(const char *cmdpath, command *cmd)
     }
     close(fd);
 
- 
     if (cmd->TYPE == TYPE_SI)
     {
         sprintf(filepath, "%s/argv", cmdpath);
@@ -56,7 +54,6 @@ int parse_command_directory(const char *cmdpath, command *cmd)
         return 0;
     }
 
- 
     else if (cmd->TYPE == TYPE_SQ || cmd->TYPE == TYPE_PL)
     {
         DIR *d = opendir(cmdpath);
@@ -85,7 +82,8 @@ int parse_command_directory(const char *cmdpath, command *cmd)
                         break;
                     }
                 }
-                if (!ok) continue;
+                if (!ok)
+                    continue;
 
                 names = realloc(names, (nb + 1) * sizeof(char *));
                 names[nb] = strdup(ent->d_name);
@@ -94,7 +92,6 @@ int parse_command_directory(const char *cmdpath, command *cmd)
         }
         closedir(d);
 
-        /* Tri des noms de dossiers pour respecter l'ordre d'exécution */
         for (int i = 0; i < nb; i++)
         {
             for (int j = i + 1; j < nb; j++)
@@ -140,38 +137,37 @@ int parse_command_directory(const char *cmdpath, command *cmd)
         cmd->content.IF.then_branch = malloc(sizeof(command));
         cmd->content.IF.else_branch = NULL;
 
-        //La condition
         sprintf(subdir, "%s/0", cmdpath);
-        if (parse_command_directory(subdir, cmd->content.IF.condition) != 0) return -1;
+        if (parse_command_directory(subdir, cmd->content.IF.condition) != 0)
+            return -1;
 
-        //La branche THEN
         sprintf(subdir, "%s/1", cmdpath);
-        if (parse_command_directory(subdir, cmd->content.IF.then_branch) != 0) return -1;
+        if (parse_command_directory(subdir, cmd->content.IF.then_branch) != 0)
+            return -1;
 
-        //La branche ELSE
         sprintf(subdir, "%s/2", cmdpath);
-        if (access(subdir, F_OK) == 0) // On vérifie si le dossier existe
+        if (access(subdir, F_OK) == 0)
         {
             cmd->content.IF.else_branch = malloc(sizeof(command));
-            if (parse_command_directory(subdir, cmd->content.IF.else_branch) != 0) return -1;
+            if (parse_command_directory(subdir, cmd->content.IF.else_branch) != 0)
+                return -1;
         }
 
         return 0;
     }
 
-    /* Cas inconnu */
     printf("type de commande inconnu : 0x%X\n", cmd->TYPE);
     return -1;
 }
-
 
 int load_all_tasks(erraid_daemon_t *daemon)
 {
     int n;
     char tasksdir[MAX];
-    n =snprintf(tasksdir,sizeof(tasksdir), "%s/tasks", daemon->dir_path);
-    if (n < 0 || (size_t)n >= sizeof(tasksdir)) {
-     fprintf(stderr, "Chemin tasks trop long\n");
+    n = snprintf(tasksdir, sizeof(tasksdir), "%s/tasks", daemon->dir_path);
+    if (n < 0 || (size_t)n >= sizeof(tasksdir))
+    {
+        fprintf(stderr, "Chemin tasks trop long\n");
         return -1;
     }
     DIR *d = opendir(tasksdir);
@@ -186,8 +182,6 @@ int load_all_tasks(erraid_daemon_t *daemon)
     daemon->tasks = NULL;
     daemon->nbtasks = 0;
 
-    printf("[Parser] Chargement des taches...\n");
-
     while ((ent = readdir(d)) != NULL)
     {
 
@@ -198,7 +192,6 @@ int load_all_tasks(erraid_daemon_t *daemon)
             continue;
         }
 
-        /* nouvelle tache */
         daemon->nbtasks++;
         daemon->tasks = realloc(daemon->tasks, daemon->nbtasks * sizeof(task_t *));
 
@@ -214,20 +207,20 @@ int load_all_tasks(erraid_daemon_t *daemon)
         t->task_id = strtoull(ent->d_name, NULL, 10);
 
         char taskpath[MAX];
-        n = snprintf(taskpath,sizeof(taskpath), "%s/%s", tasksdir, ent->d_name);
-        if (n < 0 || (size_t)n >= sizeof(taskpath)) {
-             fprintf(stderr, "Chemin tasks trop long\n");
-        return -1;
+        n = snprintf(taskpath, sizeof(taskpath), "%s/%s", tasksdir, ent->d_name);
+        if (n < 0 || (size_t)n >= sizeof(taskpath))
+        {
+            fprintf(stderr, "Chemin tasks trop long\n");
+            return -1;
         }
 
-
         strncpy(t->task_dir, taskpath, sizeof(t->task_dir) - 1);
-        t->task_dir[sizeof(t->task_dir) - 1] = '\0'; 
-
+        t->task_dir[sizeof(t->task_dir) - 1] = '\0';
 
         char tp[MAX];
-        n = snprintf(tp,sizeof(tp), "%s/timing", taskpath);
-        if (n < 0 || (size_t)n >= sizeof(tp)) {
+        n = snprintf(tp, sizeof(tp), "%s/timing", taskpath);
+        if (n < 0 || (size_t)n >= sizeof(tp))
+        {
             fprintf(stderr, "Chemin tasks trop long\n");
             return -1;
         }
@@ -251,9 +244,10 @@ int load_all_tasks(erraid_daemon_t *daemon)
         close(fd);
 
         char cmdp[MAX];
-        n = snprintf(cmdp,sizeof(cmdp), "%s/cmd", taskpath);
-        if (n < 0 || (size_t)n >= sizeof(cmdp)) {
-             fprintf(stderr, "Chemin tasks trop long\n");
+        n = snprintf(cmdp, sizeof(cmdp), "%s/cmd", taskpath);
+        if (n < 0 || (size_t)n >= sizeof(cmdp))
+        {
+            fprintf(stderr, "Chemin tasks trop long\n");
             return -1;
         }
 
@@ -269,6 +263,5 @@ int load_all_tasks(erraid_daemon_t *daemon)
 
     closedir(d);
 
-    printf("[Parser] Total : %u taches chargees.\n", daemon->nbtasks);
     return 0;
 }

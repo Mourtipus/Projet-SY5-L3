@@ -11,14 +11,11 @@
 
 #define DEFAULT_PIPES_DIR "/tmp/%s/erraid/pipes"
 
-// --- Helper pour ouvrir le tube de réponse au bon moment ---
 static int open_reply_pipe(tadmor_client_t *client)
 {
     char reply_path[MAX_PATH_LEN];
     snprintf(reply_path, sizeof(reply_path), "%s/erraid-reply-pipe", client->pipes_dir);
 
-    // On ouvre en lecture (bloquant), mais le démon aura déjà ouvert en écriture
-    // car on appelle cette fonction APRES avoir envoyé la requête.
     client->reply_fd = open(reply_path, O_RDONLY);
     if (client->reply_fd == -1)
     {
@@ -33,18 +30,16 @@ static int connect_daemon(tadmor_client_t *client)
     char request_path[MAX_PATH_LEN];
     snprintf(request_path, sizeof(request_path), "%s/erraid-request-pipe", client->pipes_dir);
 
-    // On ouvre SEULEMENT le tube de requête ici
     client->request_fd = open(request_path, O_WRONLY);
     if (client->request_fd == -1)
     {
         fprintf(stderr, "Erreur connexion au démon (le démon est-il lancé ?)\n");
         return -1;
     }
-    // On n'ouvre PAS encore le reply_fd ici pour éviter le blocage
+
     return 0;
 }
 
-// ... (Gardez print_history, print_bitmask inchangés) ...
 void print_history(int fd)
 {
     uint32_t nb_runs;
@@ -110,8 +105,7 @@ int print_command_tree(int fd, int is_root)
         return 0;
 
     if (type == 0x5349)
-    { // SI (Tâche simple)
-        // Pas de parenthèses pour une commande simple (ex: echo coucou)
+    {
         uint32_t nb_args;
         read_uint32_be(fd, &nb_args);
         for (uint32_t i = 0; i < nb_args; i++)
@@ -128,17 +122,16 @@ int print_command_tree(int fd, int is_root)
         return 1;
     }
     else if (type == 0x5351 || type == 0x504C)
-    { // SQ (Séquence) ou PL (Pipeline)
+    {
         uint32_t nb_children;
         read_uint32_be(fd, &nb_children);
 
-        // CORRECTION : On affiche TOUJOURS les parenthèses pour les groupes
         printf("( ");
 
         char sep = (type == 0x5351) ? ';' : '|';
         for (uint32_t i = 0; i < nb_children; i++)
         {
-            print_command_tree(fd, 0); // Les enfants ne sont pas racines
+            print_command_tree(fd, 0);
             if (i < nb_children - 1)
                 printf(" %c ", sep);
         }
@@ -147,9 +140,7 @@ int print_command_tree(int fd, int is_root)
         return 0;
     }
     else if (type == 0x4946)
-    { // IF
-
-        // CORRECTION : On affiche TOUJOURS les parenthèses pour le IF
+    {
         printf("( ");
 
         printf("if ");
@@ -222,13 +213,11 @@ void print_list(int fd)
     }
 }
 
-// Fonction modifiée pour ouvrir le pipe APRES l'envoi
 int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
 {
     uint16_t status;
     uint16_t err_code;
 
-    // 1. D'ABORD on écrit (cela débloque le poll du démon)
     if (write_uint16_be(client->request_fd, opcode) != 0)
         return -1;
     if (task_id != NULL)
@@ -237,11 +226,9 @@ int send_request(tadmor_client_t *client, uint16_t opcode, uint64_t *task_id)
             return -1;
     }
 
-    // 2. ENSUITE on ouvre le pipe de réponse (le démon l'a ouvert de son côté)
     if (open_reply_pipe(client) != 0)
         return -1;
 
-    // 3. On lit la réponse
     if (read_uint16_be(client->reply_fd, &status) != 0)
     {
         close(client->reply_fd);
@@ -330,14 +317,11 @@ int main(int argc, char *argv[])
     char *day_arg = NULL;
     char *min_arg = NULL;
 
-    // PLUS BESOIN DE saved_optarg !
-
     char *user = getenv("USER");
     if (!user)
         user = "unknown";
     snprintf(client.pipes_dir, sizeof(client.pipes_dir), DEFAULT_PIPES_DIR, user);
 
-    // Getopt : pas de deux-points apres s, p, i
     while ((opt = getopt(argc, argv, "P:lqo:e:x:r:cnspim:d:H:")) != -1)
     {
         switch (opt)
@@ -389,7 +373,6 @@ int main(int argc, char *argv[])
             uses_id = 1;
             break;
 
-        // Ici, on active juste le mode, on ne lit rien
         case 's':
             action_found = 1;
             combine_mode = 1;
@@ -435,7 +418,6 @@ int main(int argc, char *argv[])
 
     if (create_mode)
     {
-        // ... (Ce bloc reste identique à ton code) ...
         if (optind >= argc)
         {
             fprintf(stderr, "Commande manquante\n");

@@ -33,14 +33,14 @@ static int remove_recursive(const char *path)
 
             char sub_path[MAX];
             snprintf(sub_path, MAX, "%s/%s", path, de->d_name);
-            remove_recursive(sub_path); // Appel récursif pour les sous-dossiers (comme cmd/)
+            remove_recursive(sub_path);
         }
         closedir(d);
         return rmdir(path);
     }
     else
     {
-        return unlink(path); // Supprime un fichier (timing, stdout, etc.)
+        return unlink(path);
     }
 }
 static void send_simple_reply(int fd, uint16_t status)
@@ -105,13 +105,11 @@ void handle_client_request(erraid_daemon_t *daemon)
         {
             task_t *t = daemon->tasks[i];
 
-            // ID et Timing
             if (write_uint64_be(rep_fd, t->task_id) != 0)
                 break;
             if (write_timing(rep_fd, &t->task_timing) != 0)
                 break;
 
-            // Commande sous forme d'arbre binaire
             if (write_command_tree(rep_fd, &t->task_command) != 0)
             {
                 perror("write_command_tree");
@@ -121,7 +119,7 @@ void handle_client_request(erraid_daemon_t *daemon)
         break;
     }
 
-    case OP_TIMES_EXITCODES: // Commande -x
+    case OP_TIMES_EXITCODES:
     {
         uint64_t task_id;
         if (read_uint64_be(req_fd, &task_id) != 0)
@@ -140,9 +138,9 @@ void handle_client_request(erraid_daemon_t *daemon)
         int file_fd = open(path, O_RDONLY);
         if (file_fd < 0)
         {
-            // Fichier inexistant = pas d'historique, mais requête valide
+
             send_simple_reply(rep_fd, ANS_OK);
-            write_uint32_be(rep_fd, 0); // 0 entrées
+            write_uint32_be(rep_fd, 0);
             break;
         }
 
@@ -155,7 +153,7 @@ void handle_client_request(erraid_daemon_t *daemon)
             break;
         }
 
-        // Chaque entrée fait 10 octets (8 pour le temps + 2 pour le code)
+        //  10 octets, 8 pour le temps + 2 pour le code
         uint32_t nb_runs = st.st_size / 10;
 
         send_simple_reply(rep_fd, ANS_OK);
@@ -183,8 +181,8 @@ void handle_client_request(erraid_daemon_t *daemon)
         break;
     }
 
-    case OP_STDOUT: // Commande -o
-    case OP_STDERR: // Commande -e
+    case OP_STDOUT:
+    case OP_STDERR:
     {
         uint64_t task_id;
         if (read_uint64_be(req_fd, &task_id) != 0)
@@ -206,7 +204,7 @@ void handle_client_request(erraid_daemon_t *daemon)
         int fd = open(path, O_RDONLY);
         if (fd < 0)
         {
-            // Si le fichier n'existe pas ou ne peut être ouvert
+
             send_error_reply(rep_fd, ERR_NR);
             break;
         }
@@ -221,7 +219,7 @@ void handle_client_request(erraid_daemon_t *daemon)
 
         string content;
         content.LENGTH = st.st_size;
-        // +1 pour le '\0' de sécurité, même si on ne l'envoie pas forcément
+
         content.DATA = malloc(content.LENGTH + 1);
 
         if (!content.DATA)
@@ -241,7 +239,6 @@ void handle_client_request(erraid_daemon_t *daemon)
             break;
         }
 
-        // Envoi de la réponse
         send_simple_reply(rep_fd, ANS_OK);
         write_string(rep_fd, &content);
 
@@ -249,10 +246,10 @@ void handle_client_request(erraid_daemon_t *daemon)
         break;
     }
 
-    case OP_TERMINATE: // Commande -q
-        // Il faut accuser réception avant de s'arrêter
+    case OP_TERMINATE: //-q
+
         send_simple_reply(rep_fd, ANS_OK);
-        daemon->is_running = 0; // Met fin à la boucle while dans erraid.c
+        daemon->is_running = 0;
         break;
 
     case OP_CREATE:
@@ -260,26 +257,22 @@ void handle_client_request(erraid_daemon_t *daemon)
         timing t;
         command cmd;
 
-        // Lire depuis le tube
         if (read_timing(daemon->erraid_request_pipe_fd, &t) != 0)
             break;
         if (read_command_tree(daemon->erraid_request_pipe_fd, &cmd) != 0)
             break;
 
-        // Créer le dossier de la tâche
         uint64_t id = daemon->next_task_id++;
         char task_dir[MAX];
         snprintf(task_dir, MAX, "%s/tasks/%lu", daemon->dir_path, id);
         mkdir(task_dir, 0700);
 
-        // Sauvegarder le timing
         char path[MAX];
         snprintf(path, MAX, "%s/timing", task_dir);
         int fd_t = open(path, O_WRONLY | O_CREAT, 0600);
         write_timing(fd_t, &t);
         close(fd_t);
 
-        // Sauvegarder la commande (Dossier cmd/)
         snprintf(path, MAX, "%s/cmd", task_dir);
         mkdir(path, 0700);
 
@@ -302,20 +295,17 @@ void handle_client_request(erraid_daemon_t *daemon)
             close(fd_argv);
         }
 
-        // Ajouter la tâche en mémoire vive (RAM)
         task_t *new_task = malloc(sizeof(task_t));
         new_task->task_id = id;
         new_task->task_timing = t;
-        new_task->task_command = cmd; // On récupère la structure déjà lue
+        new_task->task_command = cmd;
         snprintf(new_task->task_dir, sizeof(new_task->task_dir), "%s", task_dir);
         new_task->last_run_minute = time(NULL) / 60;
 
-        // Agrandir le tableau des tâches
         daemon->tasks = realloc(daemon->tasks, sizeof(task_t *) * (daemon->nbtasks + 1));
         daemon->tasks[daemon->nbtasks] = new_task;
         daemon->nbtasks++;
 
-        // Répondre au client (utilise rep_fd qui est déjà ouvert pour le bon pipe)
         send_simple_reply(rep_fd, ANS_OK);
         write_uint64_be(rep_fd, id);
 
@@ -340,7 +330,7 @@ void handle_client_request(erraid_daemon_t *daemon)
 
         if (found_idx == -1)
         {
-            send_error_reply(rep_fd, ERR_NF); // task not found
+            send_error_reply(rep_fd, ERR_NF);
             break;
         }
 
@@ -359,7 +349,7 @@ void handle_client_request(erraid_daemon_t *daemon)
             }
             free(t_to_del->task_command.content.ARGS.ARGV);
         }
-        free(t_to_del); // On libère la structure une seule fois
+        free(t_to_del);
 
         for (uint32_t i = found_idx; i < daemon->nbtasks - 1; i++)
         {
@@ -377,7 +367,7 @@ void handle_client_request(erraid_daemon_t *daemon)
             daemon->tasks = NULL;
         }
 
-        send_simple_reply(rep_fd, ANS_OK); // 0x4f4b
+        send_simple_reply(rep_fd, ANS_OK);
         break;
     }
     case OP_COMBINE:
@@ -428,19 +418,19 @@ void handle_client_request(erraid_daemon_t *daemon)
                 perror("rename combine");
             }
 
-            remove_recursive(targets[i]->task_dir); //
+            remove_recursive(targets[i]->task_dir);
         }
 
         char type_file[MAX];
         snprintf(type_file, MAX, "%s/type", new_cmd_path);
         int fd_type = open(type_file, O_WRONLY | O_CREAT, 0600);
-        write_uint16_be(fd_type, type_comb); //
+        write_uint16_be(fd_type, type_comb);
         close(fd_type);
 
         char timing_file[MAX];
         snprintf(timing_file, MAX, "%s/timing", new_task_path);
         int fd_time = open(timing_file, O_WRONLY | O_CREAT, 0600);
-        write_timing(fd_time, &t); // On utilise 't' lu au début
+        write_timing(fd_time, &t);
         close(fd_time);
 
         load_all_tasks(daemon);

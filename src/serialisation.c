@@ -64,7 +64,6 @@ int read_string(int fd, string *out_string)
     if (read_uint32_be(fd, &out_string->LENGTH) == -1)
         return -1;
 
-    // Limite augmentée à 10 Mo pour être large
     if (out_string->LENGTH > 10 * 1024 * 1024)
     {
         out_string->DATA = NULL;
@@ -84,27 +83,25 @@ int read_string(int fd, string *out_string)
         return -1;
     }
 
-    // --- CORRECTION MAJEURE : Boucle de lecture ---
     size_t total_lu = 0;
     while (total_lu < out_string->LENGTH)
     {
         ssize_t lu = read(fd, out_string->DATA + total_lu, out_string->LENGTH - total_lu);
         if (lu <= 0)
-        { // Erreur (-1) ou Fin de fichier prématurée (0)
+        {
             free(out_string->DATA);
             out_string->DATA = NULL;
             return -1;
         }
         total_lu += lu;
     }
-    // ---------------------------------------------
 
     out_string->DATA[out_string->LENGTH] = '\0';
     return 0;
 }
 
 int read_timing(int fd, timing *out_timing)
-{ // Lit structure timing
+{
     if (read_uint64_be(fd, &out_timing->MINUTES) == -1)
     { // minute 64 bit
         return -1;
@@ -121,7 +118,7 @@ int read_timing(int fd, timing *out_timing)
 }
 
 int read_arguments(int fd, arguments *out_arguments)
-{ // Lit une structure arguments
+{ // lit une structure arguments
     if (read_uint32_be(fd, &out_arguments->ARGC) == -1)
     {
         return -1;
@@ -136,7 +133,7 @@ int read_arguments(int fd, arguments *out_arguments)
     for (uint32_t i = 0; i < out_arguments->ARGC; i++)
     {
         if (read_string(fd, &out_arguments->ARGV[i]) == -1)
-        { // En cas d'erreur,free tout ce qu'on a alloué
+        {
             for (uint32_t j = 0; j < i; j++)
             {
                 free(out_arguments->ARGV[j].DATA);
@@ -284,9 +281,8 @@ char *get_command_string(command *cmd)
         {
             size_t arglen = strlen((char *)args->ARGV[i].DATA);
 
-            /* +1 pour l'espace éventuel */
             if (len + arglen + 2 >= cap)
-                break; // sécurité anti débordement
+                break;
 
             memcpy(buffer + len, args->ARGV[i].DATA, arglen);
             len += arglen;

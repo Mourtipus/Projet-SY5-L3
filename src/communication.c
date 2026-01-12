@@ -11,7 +11,7 @@
 
 int setup_pipes(erraid_daemon_t *daemon)
 {
-    // 1) s'assurer que le répertoire racine existe
+    // on va s'assurer que le répertoire racine existe
     if (mkdir(daemon->dir_path, S_IRWXU) == -1 && errno != EEXIST)
     {
         perror("mkdir run directory");
@@ -26,7 +26,7 @@ int setup_pipes(erraid_daemon_t *daemon)
         return -1;
     }
 
-    // 2) créer le répertoire pipes/
+    // on créé le répertoire pipes/
     if (mkdir(daemon->pipes_dir_path, S_IRWXU) == -1 && errno != EEXIST)
     {
         perror("mkdir pipes directory");
